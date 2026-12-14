@@ -1,0 +1,366 @@
+{
+  "title": "路线规划：导航卡片压缩与途经点入口",
+  "stage": "prototype",
+  "version": 1,
+  "summary": "压低右侧导航卡片，给地图让出纵向空间；策略两种选项、收费、时长保持可见。左侧新增「＋ 添加途经点」，添加时旧线仍在。微信分享只做设计预期展示，需在目标端核对站点数量与途经点顺序。",
+  "route": {
+    "stage": "prototype",
+    "selected": [
+      {
+        "skill": "intent-review",
+        "reason": "“压低卡片”有两种交付结果：压缩间距或折叠信息",
+        "read": true
+      },
+      {
+        "skill": "change-boundary",
+        "reason": "要保留策略/收费，避免扩散到计价和路线引擎",
+        "read": true
+      },
+      {
+        "skill": "behavior-review",
+        "reason": "加号、旧线保留、取消/失败有状态分支",
+        "read": true
+      },
+      {
+        "skill": "acceptance-preview",
+        "reason": "微信分享必须在目标端核对站点数量与途经点顺序",
+        "read": true
+      }
+    ],
+    "skipped": [
+      {
+        "skill": "rework-miner",
+        "reason": "普通需求，未要求跨会话复盘或返工归因"
+      }
+    ]
+  },
+  "changes": [
+    {
+      "area": "frontend",
+      "change": "modified",
+      "text": "导航卡片从 218px 压到 96px，策略/收费/时长保持首屏可见"
+    },
+    {
+      "area": "frontend",
+      "change": "added",
+      "text": "左侧途经点列表底部新增「＋ 添加途经点」与待填写行"
+    },
+    {
+      "area": "flow",
+      "change": "modified",
+      "text": "添加途经点时旧路线保持显示，确认重算后才切换"
+    },
+    {
+      "area": "other",
+      "change": "added",
+      "text": "分享预览展示站点数量；微信目标端待核对，不计入已验证"
+    }
+  ],
+  "intent": [
+    {
+      "id": "IT-01",
+      "q": "“压低导航卡片”要做到哪一步？",
+      "options": [
+        "压缩间距，策略/收费/时长全部留在卡内",
+        "保留卡片高度，把策略/收费收进二级面板"
+      ],
+      "chosen": "压缩间距，策略/收费/时长全部留在卡内",
+      "default": "压缩间距，保留全部一级操作入口",
+      "evidence": "用户明确“保留策略和收费”；目标是给地图让出纵向空间，不是减少可操作项。",
+      "impact": "若选二级面板，策略切换和收费查看都会多一次点击，旧入口位置发生变化。",
+      "status": "confirmed"
+    },
+    {
+      "id": "IT-02",
+      "q": "新增途经点的入口放在哪里？",
+      "options": [
+        "左侧途经点列表底部",
+        "地图上的悬浮加号"
+      ],
+      "chosen": "左侧途经点列表底部",
+      "default": "先按左侧列表底部实现，保持与现有排序操作同一区域",
+      "evidence": "现有站点（起点/途经点/终点）都在左侧列表维护；地图已有路线和导航卡片两个交互热点。",
+      "impact": "地图加号会与路线点击、缩放手势竞争，移动端更容易误触。",
+      "status": "confirmed"
+    }
+  ],
+  "boundary": [
+    {
+      "id": "BD-01",
+      "area": "导航卡片",
+      "change": "压缩纵向间距和卡片高度，策略/收费/时长改为横向紧凑排列",
+      "keep": "策略两种选项、费用明细、预计时长、开始导航、保存",
+      "avoid": "不改计价规则、不改路线引擎、不折叠收费、不改导航按钮文案",
+      "verify": "策略两种选项、收费 ¥128、时长 42 分钟仍在首屏；本轮只验证展示，未测策略切换"
+    },
+    {
+      "id": "BD-02",
+      "area": "左侧途经点工具",
+      "change": "新增「＋ 添加途经点」按钮和一条待填写行",
+      "keep": "已有 3 个站点（含 1 个途经点）、排序提示、最多 8 个的约束",
+      "avoid": "不删除已有途经点、不自动清空旧线、不改变列表顺序",
+      "verify": "点加号后新行出现；取消后原列表和旧线仍在"
+    },
+    {
+      "id": "BD-03",
+      "area": "微信分享",
+      "change": "只新增分享预览与设计说明，不改分享接口和第三方行为",
+      "keep": "现有分享入口、登录态、链接参数",
+      "avoid": "不宣称微信端已经通过；不把演示页结果写成第三方实测",
+      "verify": "本轮不执行；需在微信客户端打开分享卡片，核对站点数量和途经点顺序"
+    }
+  ],
+  "behaviors": [
+    {
+      "id": "BR-01",
+      "title": "已有路线时添加途经点",
+      "precondition": "已有路线，3 个站点（含 1 个途经点），未达到上限 8 个",
+      "action": "点左侧列表底部「＋ 添加途经点」",
+      "result": "列表出现「新途经点 · 待填写」行；原路线折线和 3 个站点仍在",
+      "exception": "达到上限时按钮禁用并提示；空白途经点不参与算路",
+      "counterexample": "点加号后旧路线消失，或已有途经点被清空 —— BR-01 不通过",
+      "evidence": "本机离线 preview 点按验证：wp-new 显示，route-old 仍在",
+      "uiRef": "wp-add",
+      "status": "verified"
+    },
+    {
+      "id": "BR-02",
+      "title": "确认新途经点后重算路线",
+      "precondition": "新途经点已填写并通过地址校验",
+      "action": "点「确认并重算」",
+      "result": "新点进入地址列表；旧线在新路线返回前保持可见，返回后再切换",
+      "exception": "重算失败时说明失败原因，保留新点和旧线，允许重试",
+      "counterexample": "请求发出后旧线立刻消失，页面空白等待 —— BR-02 不通过",
+      "evidence": "本轮只验证了添加与旧线保留；算路接口未接入",
+      "uiRef": "wp-new",
+      "status": "planned"
+    },
+    {
+      "id": "BR-03",
+      "title": "取消或重算失败",
+      "precondition": "新增途经点尚未确认，或重算请求失败",
+      "action": "点取消 / 关闭错误提示",
+      "result": "回到添加前的列表和旧线；新点不写入运单",
+      "exception": "用户已保存草稿时保留草稿标记，但不算正式途经点",
+      "counterexample": "取消后旧列表被新点覆盖，或旧线被清空 —— BR-03 不通过",
+      "evidence": "取消路径未在本轮执行，列为计划验证",
+      "uiRef": "wp-add",
+      "status": "planned"
+    }
+  ],
+  "acceptance": [
+    {
+      "id": "AC-01",
+      "environment": "本机 Chromium · 离线 preview.html",
+      "role": "路线规划调度员",
+      "entry": "路线规划页 → 右侧导航卡片",
+      "action": "对比改动前后，确认策略两种选项、收费、时长仍在首屏",
+      "expected": "卡片高度明显下降；策略两种选项、收费 ¥128、时长 42 分钟仍在首屏；策略切换未测",
+      "evidence": "preview 改动前/后复刻对照与点按验证（本机复刻夹具，不是生产真机截图）",
+      "status": "verified",
+      "note": "只验证本机复刻夹具的布局与展示，不代表生产 UI 像素级验收；策略切换未执行"
+    },
+    {
+      "id": "AC-02",
+      "environment": "本机 Chromium · 离线 preview.html",
+      "role": "路线规划调度员",
+      "entry": "路线规划页 → 左侧途经点列表底部",
+      "action": "点「＋ 添加途经点」",
+      "expected": "出现待填写行；原路线旧线仍在，已有 3 个站点（含 1 个途经点）不变",
+      "evidence": "preview 演示模式点按；route-old 路径仍可见",
+      "status": "verified",
+      "note": "添加动作已验证；确认重算和失败恢复未执行"
+    },
+    {
+      "id": "AC-03",
+      "environment": "微信客户端（目标端）",
+      "role": "收到分享链接的司机",
+      "entry": "微信会话 → 分享卡片",
+      "action": "打开分享卡片并核对路线",
+      "expected": "站点数量与途经点顺序和分享前一致；旧线保留；新增待填写点有明确状态",
+      "evidence": "未执行",
+      "status": "blocked",
+      "note": "本轮只演示设计与反馈，不宣称第三方链路实测；需要真实微信账号和可分享链接"
+    }
+  ],
+  "questions": [
+    {
+      "id": "q-share",
+      "q": "微信分享本轮是否一起改？",
+      "options": [
+        "只展示设计预期，目标端后续核对",
+        "本轮就改分享接口和卡片"
+      ],
+      "agentAnswer": "只展示设计预期，目标端后续核对",
+      "default": "先不改分享接口，验收状态保持未验证",
+      "agentReason": "当前没有微信目标端账号与可分享链接；演示页通过不能替代第三方实测。"
+    }
+  ],
+  "pages": [
+    {
+      "id": "route-page",
+      "name": "路线规划 · 导航卡片压缩",
+      "route": "/route/plan",
+      "width": 1180,
+      "change": "modified",
+      "note": "导航卡片压缩，策略两种选项/收费/时长保持可见；左侧新增途经点入口，旧线保留；分享需在微信目标端核对站点数量与途经点顺序。",
+      "htmlBefore": "\n<div class=\"rp-app\">\n  <div class=\"rp-top\">\n    <div class=\"rp-logo\">冷链 · 路线规划</div>\n    <div class=\"rp-crumb\">运单 #ZT20261214008</div>\n    <div class=\"rp-top-r\"><span class=\"rp-chip\">草稿</span><span>调度员 李敏</span></div>\n  </div>\n  <div class=\"rp-body\">\n    <aside class=\"rp-side\">\n      <div class=\"rp-side-h\">站点 <span>3 个 · 含 1 个途经点</span></div>\n      <div class=\"rp-stop\"><i>1</i><div><b>上海冷链仓</b><small>起点 · 已装车</small></div><em>08:20</em></div>\n      <div class=\"rp-stop\"><i>2</i><div><b>苏州分拨中心</b><small>途经点 · 停 25 分钟</small></div><em>10:05</em></div>\n      <div class=\"rp-stop\"><i>3</i><div><b>杭州门店</b><small>终点 · 12:30 前送达</small></div><em>11:48</em></div>\n      <div class=\"rp-tools\" data-replica-unit=\"waypoint-tools\"><div class=\"rp-drag\">☰ 拖动排序</div></div>\n      <div class=\"rp-hint\">最多 8 个站点 · 旧线在确认重算前保留</div>\n    </aside>\n    <main class=\"rp-map\">\n      <svg class=\"rp-svg\" viewBox=\"0 0 820 640\" preserveAspectRatio=\"none\">\n        <rect width=\"820\" height=\"640\" fill=\"#e8eef5\"/>\n        <path d=\"M20 560 C150 500 170 380 300 340 S470 230 560 150 S720 80 800 55\" fill=\"none\" stroke=\"#cfd8e3\" stroke-width=\"36\" stroke-linecap=\"round\"/>\n        <path d=\"M70 110 C180 155 245 255 335 285 S525 430 790 505\" fill=\"none\" stroke=\"#d6dee8\" stroke-width=\"22\" stroke-linecap=\"round\"/>\n        <path d=\"M110 600 C235 535 300 435 425 412 S625 300 705 218\" fill=\"none\" stroke=\"#dde4ec\" stroke-width=\"12\" stroke-linecap=\"round\"/>\n        <path id=\"route-old\" data-kind=\"node\" data-id=\"route-line\" d=\"M92 500 C170 470 200 380 300 348 S455 262 548 176 S700 96 780 78\" fill=\"none\" stroke=\"#2f7de1\" stroke-width=\"7\" stroke-linecap=\"round\"/>\n        <circle cx=\"92\" cy=\"500\" r=\"10\" fill=\"#18a058\" stroke=\"#fff\" stroke-width=\"4\"/>\n        <circle cx=\"300\" cy=\"348\" r=\"8\" fill=\"#f59f00\" stroke=\"#fff\" stroke-width=\"3\"/>\n        <circle cx=\"548\" cy=\"176\" r=\"8\" fill=\"#f59f00\" stroke=\"#fff\" stroke-width=\"3\"/>\n        <circle cx=\"780\" cy=\"78\" r=\"10\" fill=\"#e5484d\" stroke=\"#fff\" stroke-width=\"4\"/>\n      </svg>\n      <div class=\"rp-map-legend\"><span class=\"rp-dot\"></span> 当前路线 · 约 186 km</div>\n      <div class=\"rp-map-chip\">沪昆高速 · 畅通</div>\n      \n<div class=\"rp-nav rp-nav-before\" data-replica-unit=\"nav-card\">\n  <div class=\"rp-nav-h\"><b>路线方案</b><span class=\"rp-tag\">推荐</span></div>\n  <div class=\"rp-field\"><span>起点</span><b>上海冷链仓</b></div>\n  <div class=\"rp-field\"><span>终点</span><b>杭州门店</b></div>\n  <div class=\"rp-field\"><span>策略</span><div class=\"rp-seg\" data-kind=\"node\" data-id=\"nav-strategy\"><span class=\"on\">时间优先</span><span>距离优先</span></div></div>\n  <div class=\"rp-field\"><span>收费</span><b data-kind=\"node\" data-id=\"nav-fee\">¥ 128</b></div>\n  <div class=\"rp-field\"><span>时长</span><b data-kind=\"node\" data-id=\"nav-duration\">42 分钟</b></div>\n  <div class=\"rp-actions\"><button class=\"rp-primary\">开始导航</button><button>保存</button></div>\n</div>\n      \n    </main>\n  </div>\n</div>",
+      "htmlAfter": "\n<div class=\"rp-app\">\n  <div class=\"rp-top\">\n    <div class=\"rp-logo\">冷链 · 路线规划</div>\n    <div class=\"rp-crumb\">运单 #ZT20261214008</div>\n    <div class=\"rp-top-r\"><span class=\"rp-chip\">草稿</span><span>调度员 李敏</span></div>\n  </div>\n  <div class=\"rp-body\">\n    <aside class=\"rp-side\">\n      <div class=\"rp-side-h\">站点 <span>3 个 · 含 1 个途经点</span></div>\n      <div class=\"rp-stop\"><i>1</i><div><b>上海冷链仓</b><small>起点 · 已装车</small></div><em>08:20</em></div>\n      <div class=\"rp-stop\"><i>2</i><div><b>苏州分拨中心</b><small>途经点 · 停 25 分钟</small></div><em>10:05</em></div>\n      <div class=\"rp-stop\"><i>3</i><div><b>杭州门店</b><small>终点 · 12:30 前送达</small></div><em>11:48</em></div>\n      \n<div class=\"rp-tools\" data-replica-unit=\"waypoint-tools\">\n  <button class=\"rp-add\" data-kind=\"node\" data-id=\"wp-add\">＋ 添加途经点</button>\n  <div class=\"rp-new\" data-kind=\"node\" data-id=\"wp-new\" style=\"display:none\">新途经点 · 待填写 <span>确认后重算</span></div>\n</div>\n      <div class=\"rp-hint\">最多 8 个站点 · 旧线在确认重算前保留</div>\n    </aside>\n    <main class=\"rp-map\">\n      <svg class=\"rp-svg\" viewBox=\"0 0 820 640\" preserveAspectRatio=\"none\">\n        <rect width=\"820\" height=\"640\" fill=\"#e8eef5\"/>\n        <path d=\"M20 560 C150 500 170 380 300 340 S470 230 560 150 S720 80 800 55\" fill=\"none\" stroke=\"#cfd8e3\" stroke-width=\"36\" stroke-linecap=\"round\"/>\n        <path d=\"M70 110 C180 155 245 255 335 285 S525 430 790 505\" fill=\"none\" stroke=\"#d6dee8\" stroke-width=\"22\" stroke-linecap=\"round\"/>\n        <path d=\"M110 600 C235 535 300 435 425 412 S625 300 705 218\" fill=\"none\" stroke=\"#dde4ec\" stroke-width=\"12\" stroke-linecap=\"round\"/>\n        <path id=\"route-old\" data-kind=\"node\" data-id=\"route-line\" d=\"M92 500 C170 470 200 380 300 348 S455 262 548 176 S700 96 780 78\" fill=\"none\" stroke=\"#2f7de1\" stroke-width=\"7\" stroke-linecap=\"round\"/>\n        <circle cx=\"92\" cy=\"500\" r=\"10\" fill=\"#18a058\" stroke=\"#fff\" stroke-width=\"4\"/>\n        <circle cx=\"300\" cy=\"348\" r=\"8\" fill=\"#f59f00\" stroke=\"#fff\" stroke-width=\"3\"/>\n        <circle cx=\"548\" cy=\"176\" r=\"8\" fill=\"#f59f00\" stroke=\"#fff\" stroke-width=\"3\"/>\n        <circle cx=\"780\" cy=\"78\" r=\"10\" fill=\"#e5484d\" stroke=\"#fff\" stroke-width=\"4\"/>\n      </svg>\n      <div class=\"rp-map-legend\"><span class=\"rp-dot\"></span> 当前路线 · 约 186 km</div>\n      <div class=\"rp-map-chip\">沪昆高速 · 畅通</div>\n      \n<div class=\"rp-nav rp-nav-after\" data-replica-unit=\"nav-card\">\n  <div class=\"rp-nav-h\"><b>路线方案</b><span class=\"rp-tag\">推荐</span><span class=\"rp-save\">保存</span><span class=\"rp-share\" data-kind=\"node\" data-id=\"share-btn\">分享</span></div>\n  <div class=\"rp-strip\">\n    <div class=\"rp-cell\"><span>策略</span><div class=\"rp-seg\" data-kind=\"node\" data-id=\"nav-strategy\"><span class=\"on\">时间优先</span><span>距离优先</span></div></div>\n    <div class=\"rp-cell\"><span>收费</span><b data-kind=\"node\" data-id=\"nav-fee\">¥ 128</b></div>\n    <div class=\"rp-cell\"><span>时长</span><b data-kind=\"node\" data-id=\"nav-duration\">42 分钟</b></div>\n    <button class=\"rp-primary\">开始导航</button>\n  </div>\n</div>\n      \n    </main>\n  </div>\n</div>",
+      "htmlCss": "\n.rp-app{width:1180px;height:720px;background:#f3f6fa;color:#1f2937;font-family:-apple-system,BlinkMacSystemFont,\"Segoe UI\",\"PingFang SC\",\"Microsoft YaHei\",sans-serif;display:flex;flex-direction:column;overflow:hidden}\n.rp-top{height:52px;flex:none;display:flex;align-items:center;gap:14px;padding:0 20px;background:#0f2742;color:#fff}\n.rp-logo{font-weight:800;letter-spacing:.5px;font-size:15px}\n.rp-crumb{font-size:12px;color:#b9c7d8}\n.rp-top-r{margin-left:auto;display:flex;align-items:center;gap:10px;font-size:12px;color:#d7e2ee}\n.rp-chip{background:#1f4f7a;border:1px solid #3c6f9d;border-radius:10px;padding:1px 8px;font-size:11px}\n.rp-body{flex:1;display:flex;min-height:0}\n.rp-side{width:300px;flex:none;background:#fff;border-right:1px solid #dfe5ee;padding:14px 14px 10px;display:flex;flex-direction:column;gap:8px}\n.rp-side-h{display:flex;justify-content:space-between;align-items:baseline;font-size:13px;font-weight:700;margin-bottom:2px}\n.rp-side-h span{font-size:11px;color:#7b8798;font-weight:500}\n.rp-stop{display:flex;gap:9px;align-items:flex-start;padding:9px 9px;border:1px solid #e6ebf2;border-radius:10px;background:#fbfcfe}\n.rp-stop i{width:20px;height:20px;border-radius:50%;background:#e8f0fb;color:#2463b6;font-style:normal;font-size:11px;font-weight:800;display:flex;align-items:center;justify-content:center;flex:none}\n.rp-stop div{flex:1;min-width:0}\n.rp-stop b{display:block;font-size:12.5px;line-height:1.35}\n.rp-stop small{display:block;font-size:10.5px;color:#7b8798;margin-top:2px}\n.rp-stop em{font-style:normal;font-size:10.5px;color:#8b95a5;white-space:nowrap}\n.rp-tools{margin-top:2px}\n.rp-drag{border:1px dashed #c9d3e0;border-radius:9px;color:#7c8797;font-size:11.5px;text-align:center;padding:7px 8px;background:#fafbfd}\n.rp-add{width:100%;border:1px dashed #2f7de1;background:#f2f7ff;color:#1f5fb5;border-radius:9px;padding:8px 9px;font-size:12px;font-weight:650;text-align:left}\n.rp-new{margin-top:7px;border:1px solid #9fdcb9;background:#edfbf3;color:#157347;border-radius:9px;padding:8px 9px;font-size:11.5px;display:flex;justify-content:space-between;gap:8px;align-items:center}\n.rp-new span{font-size:10px;color:#5f8f72;font-weight:500}\n.rp-hint{font-size:10px;color:#98a2b3;line-height:1.5;margin-top:auto;padding-top:6px}\n.rp-map{flex:1;position:relative;background:#e8eef5;overflow:hidden}\n.rp-svg{position:absolute;inset:0;width:100%;height:100%}\n.rp-map-chip{position:absolute;left:16px;bottom:16px;background:#fff;border:1px solid #dfe5ee;border-radius:8px;padding:5px 9px;font-size:11px;color:#516074;box-shadow:0 2px 8px rgba(30,50,80,.08)}\n.rp-map-legend{position:absolute;left:16px;top:16px;background:#fff;border:1px solid #dfe5ee;border-radius:8px;padding:5px 9px;font-size:11px;color:#516074;display:flex;gap:6px;align-items:center;box-shadow:0 2px 8px rgba(30,50,80,.08)}\n.rp-dot{width:8px;height:8px;border-radius:50%;background:#2f7de1;display:inline-block}\n.rp-nav{position:absolute;right:20px;top:18px;width:348px;background:#fff;border:1px solid #dfe5ee;border-radius:14px;box-shadow:0 12px 34px rgba(20,40,70,.14);padding:14px 15px}\n.rp-nav-before{min-height:218px}\n.rp-nav-after{height:96px;padding:10px 13px}\n.rp-nav-h{display:flex;align-items:baseline;gap:8px;margin-bottom:5px}\n.rp-nav-h b{font-size:14px}\n.rp-tag{font-size:10px;background:#e8f0fb;color:#2463b6;border-radius:9px;padding:1px 7px}\n.rp-share{margin-left:auto;font-size:11px;color:#2463b6;cursor:pointer;border:1px solid #cfe0f5;border-radius:7px;padding:2px 8px;background:#f7fbff}\n.rp-field{display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px dashed #eef1f6;font-size:12px}\n.rp-field>span{width:52px;color:#8b95a5;flex:none}\n.rp-field>b{font-size:12.5px}\n.rp-seg{display:inline-flex;border:1px solid #dfe5ee;border-radius:7px;overflow:hidden}\n.rp-seg span{padding:2px 9px;font-size:11px;color:#6b7788}\n.rp-seg span.on{background:#0f2742;color:#fff}\n.rp-actions{display:flex;gap:8px;margin-top:11px}\n.rp-actions button{border-radius:8px;border:1px solid #d6dee9;background:#fff;padding:6px 12px;font-size:12px}\n.rp-actions .rp-primary{background:#1f5fb5;border-color:#1f5fb5;color:#fff;font-weight:650}\n.rp-strip{display:flex;align-items:center;gap:8px;margin-top:12px}\n.rp-cell{display:flex;flex-direction:column;gap:2px;font-size:11px;color:#8b95a5}\n.rp-cell b{font-size:12.5px;color:#1f2937}\n.rp-strip .rp-primary{margin-left:auto;border-radius:8px;border:1px solid #1f5fb5;background:#1f5fb5;color:#fff;padding:6px 10px;font-size:11.5px;font-weight:650}\n.rp-nav-after .rp-seg span{padding:2px 5px;font-size:10px}\n.rp-save{font-size:11px;color:#516074;border:1px solid #d6dee9;border-radius:7px;padding:2px 7px;background:#fff}\n.rp-share-ov{padding:4px 2px 2px}\n.rp-share-h{font-size:15px;font-weight:800;margin-bottom:10px}\n.rp-share-card{border:1px solid #dfe5ee;border-radius:10px;background:#fbfcfe;padding:12px;font-size:12px;line-height:1.7}\n.rp-share-card b{display:block;font-size:13px;margin-bottom:3px}\n.rp-warn{margin-top:8px;background:#fff8e6;border:1px solid #f0dfae;color:#7a5a12;border-radius:8px;padding:7px 9px;font-size:11px}\n",
+      "root": {
+        "id": "rp-root",
+        "type": "page",
+        "component": "RoutePlanPage",
+        "children": [
+          {
+            "id": "rp-evidence",
+            "type": "image",
+            "label": "现状复刻夹具截图（非生产真机）",
+            "src": "evidence/current-pages/route-planner.png"
+          },
+          {
+            "id": "nav-card",
+            "type": "card",
+            "label": "导航卡片",
+            "change": "modified",
+            "component": "RoutePlanNavCard",
+            "before": {
+              "label": "导航卡片（高 218px，策略/收费/时长纵向排列）"
+            },
+            "note": "压缩为横向三段，策略、收费、时长仍在首屏；不改计价规则。",
+            "children": [
+              {
+                "id": "nav-strategy",
+                "type": "select",
+                "label": "策略",
+                "items": [
+                  "时间优先",
+                  "距离优先"
+                ]
+              },
+              {
+                "id": "nav-fee",
+                "type": "stat",
+                "label": "收费",
+                "text": "¥ 128"
+              },
+              {
+                "id": "nav-duration",
+                "type": "stat",
+                "label": "时长",
+                "text": "42 分钟"
+              }
+            ]
+          },
+          {
+            "id": "waypoint-tools",
+            "type": "section",
+            "label": "途经点列表底部",
+            "change": "modified",
+            "component": "WaypointList",
+            "before": {
+              "label": "拖动排序提示"
+            },
+            "note": "新增「＋ 添加途经点」与待填写行；添加时旧线仍在。",
+            "children": [
+              {
+                "id": "wp-add",
+                "type": "button",
+                "label": "＋ 添加途经点",
+                "change": "added",
+                "fn": "onClick → show wp-new",
+                "on": [
+                  {
+                    "action": "show",
+                    "target": "wp-new"
+                  }
+                ]
+              },
+              {
+                "id": "wp-new",
+                "type": "item",
+                "label": "新途经点 · 待填写",
+                "change": "added",
+                "hidden": true
+              }
+            ]
+          },
+          {
+            "id": "route-line",
+            "type": "chart",
+            "label": "当前路线（旧线）",
+            "note": "添加途经点时保持显示，确认重算后才切换。"
+          },
+          {
+            "id": "share-btn",
+            "type": "button",
+            "label": "分享",
+            "change": "added",
+            "component": "ShareRouteButton",
+            "fn": "onClick → open share-drawer",
+            "on": [
+              {
+                "action": "open",
+                "target": "share-drawer"
+              }
+            ]
+          }
+        ]
+      },
+      "overlays": [
+        {
+          "id": "share-drawer",
+          "type": "drawer",
+          "label": "分享预览",
+          "change": "added",
+          "trigger": "share-btn",
+          "htmlOverlay": "\n<div class=\"rp-share-ov\">\n  <div class=\"rp-share-h\">分享路线</div>\n  <div class=\"rp-share-card\">\n    <b>上海冷链仓 → 杭州门店</b>\n    <div>3 个站点（含 1 个途经点）· 新增待填写 1 个</div>\n    <div class=\"rp-warn\">微信目标端需核对站点数量与途经点顺序；本页只展示设计预期，不代表第三方链路实测。</div>\n  </div>\n  <div class=\"rp-actions\"><button class=\"rp-primary\">复制链接</button><button>关闭</button></div>\n</div>",
+          "children": [
+            {
+              "id": "share-note",
+              "type": "text",
+              "label": "微信目标端核对站点数量与途经点顺序",
+              "change": "added"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "flows": [
+    {
+      "id": "flow-add-waypoint",
+      "name": "添加途经点（旧线保留）",
+      "change": "modified",
+      "note": "新增底部加号与待填写行；旧线保留到确认重算。",
+      "steps": [
+        {
+          "id": "fa-1",
+          "actor": "user",
+          "text": "点左侧「＋ 添加途经点」",
+          "node": "wp-add"
+        },
+        {
+          "id": "fa-2",
+          "actor": "frontend",
+          "text": "追加待填写行，保留已有途经点",
+          "change": "added",
+          "node": "wp-new"
+        },
+        {
+          "id": "fa-3",
+          "actor": "frontend",
+          "text": "旧路线折线继续显示",
+          "node": "route-line"
+        },
+        {
+          "id": "fa-4",
+          "actor": "backend",
+          "text": "确认后请求重算，成功返回再切换路线",
+          "kind": "note"
+        }
+      ]
+    }
+  ],
+  "backend": []
+}

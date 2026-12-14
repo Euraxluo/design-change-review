@@ -2,3 +2,9 @@ node_modules/
 .DS_Store
 *.log
 /tmp/
+__pycache__/
+*.pyc
+examples/route-review/preview*.html
+examples/route-review/behavior-review-v*.html
+skills/rework-miner/private.json
+skills/rework-miner/reviewed.psv

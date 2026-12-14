@@ -24,7 +24,25 @@ code{font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
 .stage{font-size:11px;padding:1px 8px;border-radius:10px;border:1px solid #efd28f;background:var(--amber-bg);color:var(--amber)}
 .stage.st-done{border-color:#a3dfbd;background:var(--green-bg);color:var(--green)}
 .stage.st-implementing{border-color:#c5d0f6;background:var(--blue-bg);color:var(--blue)}
-.ver{color:var(--faint);font-size:12px}
+.ver{color:var(--blue);font-size:12px;background:var(--blue-bg);border-color:#d8dffa;padding:3px 9px}
+.versions{width:min(520px,94vw);max-height:80vh;padding:18px 22px;color:var(--ink);border:1px solid var(--line2);border-radius:14px;box-shadow:0 12px 42px #15284c24;overflow-wrap:anywhere}
+.versions::backdrop{background:#17223755}
+.versions-head,.versions li,.versions-row{display:flex;align-items:center;gap:10px}
+.versions-head,.versions li{justify-content:space-between}
+.versions h2{font-size:17px;margin:0}
+.versions p,.versions-row{color:var(--muted);font-size:12px}
+.versions-row{padding:12px 0;border-top:1px solid var(--line2);flex-wrap:wrap}
+.versions-row strong{font-size:14px;color:var(--ink)}
+.versions-row span{background:var(--blue-bg);color:var(--blue);padding:1px 7px;border-radius:4px}
+.versions summary{cursor:pointer;list-style:none}
+.versions summary .versions-row:after{content:'展开';margin-left:auto;color:var(--blue)}
+.versions details[open] summary .versions-row:after{content:'收起'}
+.versions ul{padding:0;margin:0 0 12px;background:var(--bg);border-radius:8px}
+.versions li{padding:10px 12px;border-bottom:1px solid var(--line2)}
+.versions li:last-child{border:0}
+.versions code{color:var(--blue)}
+.versions-row small{flex-basis:100%;font-size:12px}
+.source-links{flex-wrap:wrap;max-height:80px;overflow:auto}
 .acts-top{margin-left:auto;display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:7px;overflow:hidden}
 .seg button{border:none;border-radius:0}
@@ -593,3 +611,28 @@ input,select,textarea{border:1px solid #777}
 
 .ctext-md code{background:#eef1f5;border:1px solid #dfe3ea;border-radius:4px;padding:0 4px;font:11.5px ui-monospace,Menlo,monospace}
 .ctext-md b{font-weight:650}
+
+/* optional review-basis tabs: intent / boundary / behaviors / acceptance */
+.ext{max-width:1000px}
+.ext-intro{background:#f7f9fc;border:1px solid #e1e6ee;border-radius:8px;padding:9px 12px;margin-bottom:12px;font-size:12.5px;line-height:1.7;color:#4a5563}
+.ext-card{background:#fff;border:1px solid var(--line2);border-radius:10px;padding:12px 14px;margin-bottom:10px;cursor:pointer;transition:border-color .12s,box-shadow .12s}
+.ext-card:hover{border-color:#b9c4da;box-shadow:0 1px 4px rgba(30,50,90,.06)}
+.ext-card.sel{border-color:var(--blue);box-shadow:0 0 0 2px rgba(62,99,221,.16)}
+.ext-head{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.ext-num{font:11px ui-monospace,Menlo,monospace;background:#eef1f6;color:#4a5563;border-radius:5px;padding:1px 6px;white-space:nowrap}
+.ext-q{font-size:13.5px;line-height:1.55}
+.ext-status{font-size:10.5px;line-height:17px;padding:0 7px;border-radius:9px;white-space:nowrap;font-weight:650}
+.ext-status.s-verified{background:var(--green-bg);color:var(--green)}
+.ext-status.s-planned{background:var(--blue-bg);color:var(--blue)}
+.ext-status.s-open,.ext-status.s-unverified{background:var(--amber-bg);color:var(--amber)}
+.ext-status.s-blocked{background:var(--red-bg);color:var(--red)}
+.ext-opts{display:flex;flex-direction:column;gap:6px;margin:9px 0 4px}
+.ext-opt{border:1px solid var(--line);border-radius:8px;background:#fafbfc;padding:6px 9px;font-size:12.2px;line-height:1.55;text-align:left;white-space:normal}
+.ext-opt.on{border-color:#9fdcb9;background:var(--green-bg);font-weight:600}
+button.ext-opt:hover{background:#f0f6f2}
+.ext-row{display:grid;grid-template-columns:64px minmax(0,1fr);gap:8px;padding:5px 0;border-top:1px dashed var(--line2);font-size:12.2px;line-height:1.6}
+.ext-row:first-of-type{border-top:0}
+.ext-k{color:var(--muted);font-size:11.5px}
+.ext-v{white-space:pre-wrap;min-width:0}
+.ext-acts{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px}
+.ext .fld .ext-v{font-size:12.2px}

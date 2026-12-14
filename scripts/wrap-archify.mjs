@@ -63,6 +63,8 @@ body.arw-embedded .diagram-container{margin-top:0!important}
 .arw-item .m{color:#8b949e;font-size:11px;margin-bottom:2px}
 .arw-item .del{float:right;color:#c92a2a;cursor:pointer}
 .arw-hl{outline:3px solid #4c6ef5!important;outline-offset:2px;border-radius:4px}
+.arw-edge-hit{fill:transparent;stroke:transparent;stroke-width:16;stroke-linecap:round;pointer-events:all;cursor:pointer}
+.arw-edge-hit.arw-hl{stroke:#4c6ef5;stroke-opacity:.55;outline:none}
 </style>
 <script>
 (function(){
@@ -73,6 +75,34 @@ body.arw-embedded .diagram-container{margin-top:0!important}
   var store = [];
   if (!EMBEDDED) { store = JSON.parse(localStorage.getItem('arw-feedback') || '[]'); }
   if (EMBEDDED) document.body.classList.add('arw-embedded');
+  function installEdgeHits(){
+    var svg = document.querySelector('svg[data-edge-id], svg');
+    if (!svg || svg.querySelector('[data-arw-edge]')) return;
+    var layer = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+    layer.setAttribute('data-arw-edges', '');
+    var seen = {};
+    document.querySelectorAll('g[data-edge-id] > path').forEach(function(path){
+      var host = path.parentElement;
+      var id = host.getAttribute('data-edge-id') || '';
+      if (!id || seen[id]) return;
+      seen[id] = true;
+      var hit = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+      var d = path.getAttribute('d') || '';
+      var flat = d.match(/^M[ \t]*(-?\d+(?:\.\d+)?)[ \t,]+(-?\d+(?:\.\d+)?)[ \t]*L[ \t]*(-?\d+(?:\.\d+)?)[ \t,]+(-?\d+(?:\.\d+)?)[ \t]*$/);
+      if (flat && Math.abs(parseFloat(flat[2]) - parseFloat(flat[4])) < 1) {
+        var y = parseFloat(flat[2]);
+        d = 'M ' + flat[1] + ' ' + (y - 7) + ' L ' + flat[3] + ' ' + (y - 7) + ' L ' + flat[3] + ' ' + (y + 7) + ' L ' + flat[1] + ' ' + (y + 7) + ' Z';
+      }
+      hit.setAttribute('d', d);
+      hit.setAttribute('class', 'arw-edge-hit');
+      hit.setAttribute('data-arw-edge', id);
+      hit.setAttribute('data-arw-label', host.getAttribute('data-edge-label') || '');
+      layer.appendChild(hit);
+    });
+    if (layer.childNodes.length) svg.appendChild(layer);
+  }
+  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', installEdgeHits);
+  else installEdgeHits();
   var info = document.getElementById('arw-info');
   var form = document.getElementById('arw-form');
   var list = document.getElementById('arw-list');
@@ -84,8 +114,15 @@ body.arw-embedded .diagram-container{margin-top:0!important}
     document.getElementById('arw-export').hidden = false;
     document.getElementById('arw-clear').hidden = false;
   }
+  function edgeName(el){
+    if (el.getAttribute && el.getAttribute('data-arw-label')) return el.getAttribute('data-arw-label');
+    var g = el.closest ? el.closest('[data-edge-id]') : null;
+    return g ? (g.getAttribute('data-edge-label') || g.getAttribute('data-edge-id') || '') : '';
+  }
   function label(el){
     if (!el) return '';
+    var edge = edgeName(el);
+    if (edge) return '连线「' + edge + '」';
     var cur = el, best = null, bestLen = 0;
     for (var i = 0; i < 4 && cur; i++) {
       var t = (cur.textContent || '').replace(/\\s+/g, ' ').trim();
@@ -120,7 +157,7 @@ body.arw-embedded .diagram-container{margin-top:0!important}
   }
   document.addEventListener('click', function(ev){
     document.querySelectorAll('.arw-hl').forEach(function(x){ x.classList.remove('arw-hl'); });
-    var el = ev.target.closest('#arw-side, #arw-bar') ? null : ev.target.closest('svg g[data-id], svg g, [class*="node"], [class*="card"], rect, text');
+    var el = ev.target.closest('#arw-side, #arw-bar') ? null : ev.target.closest('[data-arw-edge], [data-edge-id], svg g[data-id], svg g, [class*="node"], [class*="card"], rect, text');
     if (!el) { if (!EMBEDDED) form.hidden = true; return; }
     CUR = el; el.classList.add('arw-hl');
     var lb = label(el);

@@ -1,5 +1,7 @@
-display_name: Design Change Review 方案确认工作台
-short_description: 任何技术栈的单文件评审原型：复刻+流程图+全维度变更 diff+批注反馈闭环
-default_prompt: 用 design-change-review 把当前方案做成确认原型（页面改动前后/系统流程/数据库/中间件/后端 + 批注反馈闭环），自测交互后交付 preview.html
+interface:
+  display_name: "Design Change Review 方案确认工作台"
+  short_description: "单一入口：先判断阶段并按需组合意图/边界/行为/验收技能，再产出单文件评审原型与反馈闭环"
+  default_prompt: "用 $design-change-review 作为单一入口，先判断阶段和交付目标，按用户要的篇幅回应：普通问答或简短方案直接给结论，不汇报技能组合/跳过项/历史扫描；只有交付评审工作台或用户问起时，再说明组合、样例路径、验证范围和兼容性。默认不自动提交、推送、打 tag、扫描历史会话或对外发布；这些动作只在用户明确授权时执行。"
+
 policy:
   allow_implicit_invocation: true

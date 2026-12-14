@@ -23,6 +23,9 @@
 ```bash
 for f in scripts/*.mjs; do node --check "$f"; done   # 语法
 node --check assets/runtime.js
+node scripts/test-routing.mjs
+node scripts/test-versions.mjs
+node scripts/skills.mjs --check                      # 五个内置技能均可发现
 node scripts/build.mjs <任意 spec> --check           # 构建
 ```
 涉及 `assets/runtime.js` 的改动，必须按 `references/workflow.md` 的

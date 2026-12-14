@@ -21,7 +21,7 @@
 
 写 spec 前自查三问：改动页的截图进树了吗？有几页是「0 改动」对照？modified 页面的 before 写了吗？
 
-**第四问（2026-11-16 第二次回退）**：`.agents/jdr/` 下有没有未实施的 prototype spec 已经动过我要改的页面？有 → 并入它 version+1，不开新档。两份 prototype 对同一页面各自画未来 = 冲突计划。「功能上属于另一个项目/另一个需求」不是开新档的理由，「页面/路由无交集」才是。build.mjs 的 `--lint-siblings` 会扫描同目录其他 spec 的路由做冲突报警。
+**第四问（2026-11-16 第二次回退）**：`.agents/jdr/` 下有没有未实施方案已经动过我要改的页面？有就并入当前方案。`build.mjs` 默认核对兄弟目录的 `spec.json`，包括再下一层的方案目录。已完成方案、`archive/` 与 `spec-vN.json` 不参与冲突检查。
 
 ## 1. 现状盘点（先于一切设计）
 
@@ -55,6 +55,12 @@
 | 数据库变更 | datachanges[] | 模块→items，详见 spec-format.md「datachanges 完整字段」 |
 | 中间件变更 | middleware[] | 模块→items，详见 spec-format.md「middleware 完整字段」 |
 | 后端变化 | backend[] | 基础字段 |
+| 需求意图 | intent[] | 可选；只写有实际内容的问题、候选结果、已选/默认、依据和影响 |
+| 变更边界 | boundary[] | 可选；`change` 是自由文本，写要变/保留/不碰/核对，不要当 UI change 枚举 |
+| 行为规则 | behaviors[] | 可选；沿用 `BR-*`/`BR-UNK-*`，写前置、动作、结果、异常、反例和验证状态；可用 `uiRef` 指到界面节点 |
+| 验收预演 | acceptance[] | 可选；环境+角色+入口+动作+预期+证据；`verified/planned/blocked` 分开写 |
+
+依据池为空时不出现 tab；旧 spec 不需要补字段。复刻夹具截图只能作为演示证据，不能在验收里写成生产真机截图或第三方目标端实测。
 
 ## 4. 构建与验证
 
@@ -73,7 +79,7 @@ node $SKILL/scripts/embed.mjs <preview.html>
 - 复刻徽标编号三方一致：图上徽标编号 == 左侧清单编号 == 点开详情标题编号（点 1/2/5 号各验一次）
 - 详情面板前后小图：单屏提取正确（点多屏页的两个单元各验一次）、等比无横向溢出（scrollW==clientW）、无纵向截断（frame 底缘 <= 容器底缘）、命中锚点高亮可见
 - 演示模式：复刻页渲染真实 UI（非抽象线框）、点控件→弹窗打开→点暗处关闭→换页→再交互，全程 0 pageerror；无复刻页回落抽象线框
-- Archify embed（若用）：iframe 内点节点→批注表单打开、点泳道大框→聚合信息（非"SVG 元素"）、导出 MD 可下载
+- Archify embed（若用）：iframe 内点节点→批注表单打开、点泳道大框→聚合信息（非"SVG 元素"）、点一条没有贴着文字的连线→批注对象是「连线「消息名」」、导出 MD 可下载
 - 复刻 CSS 隔离：htmlCss 已包 @scope(.replica-scope)——检查工具自身布局未被复刻样式污染（body 背景色等）
 - 每个自定义 tab 可点且渲染（db: .be-tbl 行数；mw: topic 名出现；sysflow: iframe canvas≥2 或泳道 step 数）
 - 复刻 mark 点击 → `#inspector` 出现且内容含该单元 before/after
@@ -89,15 +95,18 @@ node $SKILL/scripts/embed.mjs <preview.html>
 
 ## 5. 反馈闭环
 
-1. 用户在页面批注/改结构/答问题 → 反馈页「复制反馈」→ 粘贴回对话
-2. 原样存 `.agents/jdr/<dir>/feedback-v<N>.md`
-3. 有结构修改：`apply-feedback.mjs` 应用补丁（version 校验）；纯批注则直接编辑 spec
-4. 落实后 rebuild + re-embed，告诉用户刷新
-5. 「必须改」全落实、「建议」不采纳要说明、「疑问」先回答；用户点「确认方案」后才开始实现
+先区分来源。配套技能的结果按 [配套结果回写](review-results.md) 合并，主工作台反馈按下列步骤处理。面向本地的重建统一运行 `node "$SKILL/scripts/review.mjs" "$DIR/spec.json" --build`，会依次校验、构建并内嵌截图及历史版本。
+
+1. 打开当前 `preview.html`，点顶部「版本记录」查看相邻轮次变化。界面里的「改动前 / 改动后」仍指业务现状与提案。浏览器编辑、批注是本地草稿，导出反馈时仍沿用打开时的基线。
+2. 复制或下载反馈，存入方案目录。`feedback-v2-xxxxxxxx.md` 来自第 2 版。多人反馈要分别保存，先按相同基线汇总，逐份用 `--dry-run` 核对，不要连续对已升版的文件套用旧补丁。
+3. 用 `apply-feedback.mjs <反馈.md> <spec.json>` 应用 Edit。纯批注需要改方案时追加 `--next`，仅确认或讨论保持原版。新一轮口述改动先用 `apply-feedback.mjs --next <spec.json>`。脚本创建 `spec-vN.json`，并把 `spec.json` 推进到下一轮，在这份文件里一次落实所有意见。
+4. 「必须改」全落实、「建议」不采纳要说明、「疑问」先回答。复查涉及的保留项、行为规则和验收结论。执行 `build`、`embed` 后实际打开当前页，核对版本记录和反馈下载名，确认未串用旧稿。用户确认方案后才开始实现。
+5. 回看某版用 `build.mjs <dir>/spec-vN.json`，再对生成的 `preview-vN.html` 执行 `embed`。快照仅保存 spec，截图路径仍指向同目录素材。需要保留原画面时使用分版素材路径并保留当时内嵌后的离线页。
+6. 用户要求恢复时，用 `apply-feedback.mjs --restore N <spec.json>` 将第 N 版内容写入新一轮。可先加 `--dry-run`。例如从 v4 恢复 v1 后得到 v5，v4 仍有快照。阶段、验证状态和证据随内容恢复，交付前必须重新核对其适用性。
 
 ## 6. 存档纪律
 
-每轮交付 git 提交；方案大改版前：旧版复制进 `archive/` + git tag（如 jt-integration-v1-20261112）+ 项目记忆记已确认决策。
+默认只生成产物和说明，**不自动 git 提交、tag 或 push**。只有用户对本次交付明确授权时才提交；方案大改版前需要 `archive/` 存档或 git tag（如 jt-integration-v1-20261112）时，也先取得对应授权，再记录已确认决策。
   - 复刻卡片网格必须 `repeat(3,minmax(0,1fr))`——`1fr` 的 min-content 被 nowrap 文本撑爆会溢出 frame 被裁（Atlassian 卡片曾超界 97-213px）
   - 缩放分母用实测 offsetWidth（transform:none 后测），禁用常量 DW——布局宽与缩放比必须同源
   - 单屏提取（pickScreenHtml）后才按 ratio 等比呈现；整份多屏 HTML 塞小图必然挤压截断

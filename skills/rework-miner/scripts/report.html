@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>返工归因报告 · @@START@@ — @@END@@</title>
+<style>
+*{box-sizing:border-box}body{--ink:#152f34;--accent:#00745f;--line:#d7e1dc;margin:0;background:#f7f8f4;color:var(--ink);font:16px/1.66 -apple-system,"PingFang SC",sans-serif}header{background:#102e34;color:#fff}main,.wrap{max-width:1060px;margin:auto;padding:36px 34px}.kicker,small,time,dt{font-size:13px;color:#526666;font-variant-numeric:tabular-nums}.kicker{letter-spacing:1.2px;color:#a1dfca}h1,h2,h3,p{margin:0}h1{font-size:clamp(30px,4vw,46px);letter-spacing:-1.3px;margin:8px 0 12px}header p{color:#cfdfde;max-width:800px}header strong{color:#9ce8bf}section{margin:0 0 36px}h2{font-size:23px;margin-bottom:10px}h3{font-size:17px;margin:0 0 4px}article{padding:15px 0;border-bottom:1px solid var(--line)}article p,.muted{color:#43595b;font-size:15px}.muted{margin:9px 0}.numbers{display:grid;grid-template-columns:repeat(4,1fr);gap:18px;margin-top:23px}.numbers div{border-top:1px solid #5a7675;padding-top:9px;color:#cce0dc;font-size:14px}.numbers b{display:block;color:white;font-size:32px;line-height:1.3;letter-spacing:.3px}button,input,select{font:inherit;color:inherit;border:1px solid #bccdc7;border-radius:7px;background:white;padding:7px 11px;min-width:0}button,summary,select{cursor:pointer}button:hover,summary:hover{background:#e9f2ed}button[data-kind]{display:grid;width:100%;grid-template-columns:174px 1fr 108px 72px;text-align:right;align-items:center;gap:14px;border:0;padding:10px 8px;background:transparent}button[data-kind]:hover{background:#e1eee6}button b{text-align:left;font-size:15px}.rail{height:13px;background:#e1e8e4;border-radius:3px;overflow:hidden}i{display:block;background:#197c70;height:100%}button[data-kind]:first-child i{background:#b55a2f}.table{overflow:auto}table{border-collapse:collapse;width:100%;font-size:14px;white-space:nowrap}td,th{text-align:right;padding:10px 9px;border-bottom:1px solid var(--line)}td:first-child,th:first-child{text-align:left}th{background:#e6eeea}form{display:flex;gap:8px;flex-wrap:wrap}input{flex:1;min-width:160px}details{border-top:1px solid var(--line);padding:4px 0;break-inside:avoid}summary{display:flex;align-items:center;gap:15px;padding:10px 6px}summary:before{content:"＋";color:var(--accent)}details[open] summary:before{content:"−"}em{margin-left:auto;color:var(--accent);font-style:normal;font-size:13px;white-space:nowrap}dl{display:grid;grid-template-columns:1fr 1fr;gap:12px 20px;padding:16px;background:white;border-radius:8px;margin:0 0 8px}dd{margin:0;font-size:15px;overflow-wrap:anywhere}details small{display:block;margin:5px 0 14px}footer{border-top:1px solid var(--line);padding-top:18px}footer p{font-size:14px;margin:8px 0;color:#43595b}
+@media(max-width:670px){.wrap,main{padding:24px 16px}.numbers{grid-template-columns:1fr 1fr}button[data-kind]{grid-template-columns:1fr 76px 52px;gap:4px;font-size:14px}.rail{grid-column:1/-1;grid-row:2;height:7px}summary{gap:6px;flex-wrap:wrap}summary time{font-size:12px}summary b{order:4;width:100%;padding-left:23px}dl{grid-template-columns:1fr}form>*{max-width:100%}input{width:100%}}
+@media print{body,header{background:white;color:black}header *,.numbers b,header strong{color:black!important}form{display:none}.wrap,main{padding:10px}button[data-kind]{color:black}.rail{print-color-adjust:exact}section{break-inside:avoid}#cases{break-inside:auto}}
+</style>
+<header><div class="wrap">
+<div class="kicker">CODEX　 /　 @@START@@ — @@END@@　 /　 @@ZONE@@</div>
+<h1>返工归因报告</h1>
+<p>按涉及的不同会话数，排在首位的是<strong>「@@TOP@@」</strong>。在本次归因中，@@MOTIVE@@ 件涉及目标或规则澄清，@@AGENT@@ 件优先由 AI 改进调查、执行或验收。</p>
+<div class="numbers"><div><b>@@THREADS@@</b>纳入会话</div><div><b>@@PAIRS@@</b>可对照追问</div><div><b>@@N@@</b>复核后计入的事件</div><div><b>@@COVER@@</b>涉及的不同会话</div></div>
+</div></header>
+<main>
+<section><h2>先改哪一步</h2>@@OBS@@</section>
+<section><h2>哪些问题反复出现在不同会话里</h2>
+<p class="muted">条长表示涉及的不同会话数。同一会话可以出现多种原因。点击一行查看对应案例。</p>
+<div>@@BARS@@</div>
+<p class="muted">会话数相同时按事件数排序。只保留前一条标记为最终答复的事件，首位为「@@FINAL@@」。去掉事件最多的会话（每个 @@PEAK@@ 件），首位为「@@DROP@@」。这些对照用于检查排序对口径的敏感程度。</p>
+</section>
+<section><h2>月份与样本</h2><div class="table"><table><thead><tr><th>月份</th><th>活跃会话</th><th>用户消息</th><th>可对照追问</th><th>信号命中</th><th>计入事件</th><th>其中目标或规则</th></tr></thead>
+<tbody>@@MONTHS@@</tbody></table></div>
+<p class="muted">按消息发生日期统计，跨月会话可重复活跃。观察期首尾可能不足整月，任务类型和记录覆盖会变化。事件数不能直接比较个人效率。</p></section>
+<section id="cases"><h2>逐案复核</h2>
+<p class="muted">展开可看需求、偏差、纠正与预防动作。编号是会话前八位和窗口内用户消息序号。内容为脱敏转述，未核实后续是否最终修复。</p>
+<form><select id="kind" aria-label="归因"><option value="kept">计入事件</option>@@OPTIONS@@<option value="all">含排除例</option></select>
+<select id="period" aria-label="月份"><option value="">所有月份</option>@@PERIODS@@</select>
+<input id="search" type="search" placeholder="查主题、编号或预防动作" aria-label="搜索案例">
+<button type="reset">重置</button><button id="expand" type="button">全部展开</button></form>
+<p class="muted" id="count" aria-live="polite"></p><div id="list">@@CARDS@@</div></section>
+<footer><h3>范围和判断边界</h3>
+<p>遍历本机 Codex 当前与归档目录的 @@SOURCES@@ 个日志文件，按会话 ID 合并分片，按时间截取。排除子代理、@@EXEC@@ 个有输入的 exec 会话、已识别的系统上下文、@@COPIES@@ 条分叉继承输入、@@RETRIES@@ 条相邻重试及 @@SKIPPED@@ 个指定会话。读取错误数为 @@ERRORS@@。不含其他客户端独有记录、已删除历史或纯图片内容。</p>
+<p>保留 @@MESSAGES@@ 条用户文本，其中 @@MULTI@@ 个会话有多条输入，@@PAIRTHREADS@@ 个会话能配对前一次 AI 输出。每个窗口连接相邻的要求、答复与追问，可能包含中间进展。@@HITS@@ 个窗口命中纠正、失败或限定等宽松信号。计入的事件中有 @@UNFLAGGED@@ 件出自未命中窗口。重复纠正合并，按最早能预防的一处计一个主因。另保留 @@OTHER@@ 个排除例供复查。</p>
+<p>依据对话可见材料做语义判断，片段截断、指代和任务切换都可能带来遗漏或误判。收录的是有依据的事件，未收录的窗口不等于成功。没有工时记录，不能推算返工率、责任比例或可节省时间。</p></footer>
+</main>
+<script>
+const get = id => document.getElementById(id)
+const items = Array.from(document.querySelectorAll('details'))
+function filterCases() {
+  const kind = get('kind').value
+  const needle = get('search').value.trim().toLowerCase()
+  let total = 0
+  for (const item of items) {
+    const matches = kind === 'all' || kind === item.dataset.code || (kind === 'kept' && !['U','N'].includes(item.dataset.code))
+    item.hidden = !matches || (get('period').value && get('period').value !== item.dataset.month) || !item.textContent.toLowerCase().includes(needle)
+    if (!item.hidden) total++
+  }
+  get('count').textContent = `显示 ${total} 件`
+  get('expand').textContent = '全部展开'
+}
+const form = document.querySelector('form')
+form.addEventListener('input',filterCases)
+form.addEventListener('submit',event=>event.preventDefault())
+form.addEventListener('reset',()=>setTimeout(()=>{items.forEach(item=>item.open=false);filterCases()},0))
+get('expand').onclick = event=>{
+  const open = event.target.textContent === '全部展开'
+  items.filter(item=>!item.hidden).forEach(item=>item.open=open)
+  event.target.textContent = open ? '全部收起' : '全部展开'
+}
+document.querySelectorAll('button[data-kind]').forEach(button=>button.onclick=()=>{
+  get('period').value=''
+  get('search').value=''
+  get('kind').value=button.dataset.kind
+  filterCases()
+  get('cases').scrollIntoView()
+})
+filterCases()
+</script>
+</html>

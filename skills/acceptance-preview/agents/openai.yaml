@@ -1,0 +1,4 @@
+interface:
+  display_name: "验收预演"
+  short_description: "从真实使用入口、环境与终点反推可检验成功条件、最小验证计划与结果"
+  default_prompt: "用 $acceptance-preview 从真实入口和终点反推本次改动的成功条件与验证计划。"

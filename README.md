@@ -2,166 +2,175 @@
 
 # design-change-review
 
-**方案确认原型工作台 —— 聊完需求之后、写代码之前的那一页**
+**把需求讨论变成一份可以试玩、批注、回看历史的离线评审原型。**
 
-[![CI](https://github.com/Euraxluo/design-change-review/actions/workflows/ci.yml/badge.svg)](../../actions)
-[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-22c55e.svg)](LICENSE)
-[![Skill](https://img.shields.io/badge/Agent_Skill-Claude_Code_%7C_Codex_%7C_Cursor_%7C_OpenCode-7C3AED)](#安装)
+[![CI](https://github.com/Euraxluo/design-change-review/actions/workflows/ci.yml/badge.svg)](https://github.com/Euraxluo/design-change-review/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/License-Apache--2.0-22c55e.svg)](LICENSE)
 
-任何技术栈 · 单文件离线 · 零运行时依赖
+[试用示例](#试用示例) · [安装](#安装) · [版本管理](#版本管理) · [配套技能](#配套技能) · [大变更设计验证](#大变更设计验证) · [Changelog](#changelog)
 
 </div>
 
----
+**一个仓库，六个技能，一次安装。** 日常只需点名 `$design-change-review`，主入口会按需使用仓库内的五个配套技能。试着把这句话交给 Agent。
 
-## 为什么需要它
+> $design-change-review 把路线规划页右侧的导航卡片压低，保留策略、收费和时长。左侧加一个途经点入口，点开后原路线还要看得见。先做成能点的原型给我确认。
 
-技术方案评审最常见的失败方式：Agent 写了一份没人看的 Markdown，或者画了一张
-讲不清"到底改哪里"的架构图。业务方真正需要的是——**在真实界面上看到改动前后，
-逐表看清数据库变更，对任何一个元素直接说出意见**。
+Agent 根据现有页面和需求生成 `preview.html`。评审人用浏览器打开，切换改动前后，点「演示」试一下添加途经点，再把批注或直接编辑的内容交回 Agent。下一轮继续打开同一个文件。
 
-design-change-review 把一次方案变更（页面 / 流程 / 数据库 / 中间件 / 后端）
-产出一个**单文件可交互 HTML**：业务方点选批注、试玩交互，结构化反馈一键复制
-交回 Agent，落实到代码。
+![路线规划示例中，点击添加途经点后出现待填写行，地图仍保留原路线](docs/screenshots/route-demo.png)
 
+## Changelog
+
+### 1.8.0 · 2026-12-14
+
+这一版把五个配套技能放进同一仓库。评审时可以直接核对两件事，**上次改了什么**，以及**单独讨论过的结论有没有进方案**。
+
+- **回看与恢复**　从「版本记录」打开只读快照，返回当前版继续编辑。恢复历史内容会生成新一轮，保留中间版本。
+- **合并评审结果**　需求意图、变更边界、行为规则和验收条件可以按编号合入同一轮。点「本版已合入」中的编号，直接核对具体条目。
+- **防止错版回写**　新反馈带有方案版本和内容指纹。同号但内容不同、反馈过期或同一字段意见冲突时，脚本会停止并提示核对。
+- **项目总览**　一次查看各方案的阶段、当前版、历史快照数、预览同步状态和待处理结果。
+
+**此前更新**　1.7 支持 Agent 预填问题答案和依据，1.6 加强系统流程图检查，1.5 支持在演示中打开复刻弹层。[查看完整更新记录](CHANGELOG.md)
+
+## 试用示例
+
+构建需要 Node.js 18 或更高版本，无需安装 npm 依赖。评审人只需要浏览器。在本仓库根目录执行以下命令。
+
+```sh
+node scripts/build.mjs --doctor
+node scripts/review.mjs examples/route-review/spec.json --build
 ```
-需求讨论 ──▶ Agent 写 spec ──▶ build ──▶ 单文件 preview.html
-                                                    │
-业务方评审（点选批注 / 演示模式）──▶ 复制反馈 ◀──────┘
-                │
-                ▼
-        Agent apply-feedback ──▶ version+1 ──▶ 迭代至确认
-```
 
-## 它长什么样
+打开生成的 `examples/route-review/preview.html`，依次体验三个操作。
 
-**界面改动** —— 1:1 复刻真实 UI，改动前后对照，变更徽标由构建期注入（编号=清单=详情，单一事实源）：
+1. 在「版本记录」查看 `v1 → v2`，点「定位」检查 `BD-02` 的保留项。打开 v1，再返回 v2。
+2. 在「行为规则」找到 `BR-01`，点「在界面上定位」。切换到「演示」，添加途经点，检查旧路线是否保留。
+3. 在「编辑方案」修改一条保留项，添加批注，到「反馈」复制或下载 Markdown。按[示例说明](examples/route-review/README.md)在临时目录重放一次反馈。
 
-![界面改动 tab](docs/screenshots/tab-ui.png)
-
-点徽标打开改动单元详情：前后复刻小图、单屏提取、等比无截断、逐处写批注：
-
-![改动单元详情](docs/screenshots/detail-unit.png)
-
-**系统流程** —— Archify 交互式架构图（可缩放/路径追踪），点节点即在外层标准批注面板写意见：
-
-![系统流程 tab](docs/screenshots/tab-sysflow.png)
-
-**数据库变更** —— 先盘点全量表、再逐表字段级 diff（`+` 新增 / `~` 修改附旧值 / `−` 删除 / `·` 不变），带 SQL 类型、DDL、迁移与回滚徽章：
-
-![数据库变更 tab](docs/screenshots/tab-db.png)
-
-**演示模式** —— 复刻页以真实 UI 演示原型交互（开弹窗 / 跳页 / 切状态）：
-
-![演示模式](docs/screenshots/play-mode.png)
-
-> 其余 tab：[流程变化](docs/screenshots/tab-flows.png) ·
-> [中间件变更](docs/screenshots/tab-mw.png)（含"不引入 Kafka/Redis"决策块及量化依据） ·
-> [后端变化](docs/screenshots/tab-backend.png) ·
-> [反馈汇总](docs/screenshots/tab-feedback.png)
+示例使用模拟页面。真实算路、第三方分享等需要在目标环境另行验证。也可以试用[审计日志示例](examples/demo-review/README.md)，查看系统流程、数据库和后端变更。
 
 ## 安装
 
-**方式一：让 Agent 自己装（推荐，最省事）** —— 直接把这段发给你的 coding agent：
+首次安装时，将完整仓库放进 Agent 识别的技能目录。以下示例使用 `~/.agents/skills`。团队共用时可改用项目内的 `.agents/skills`。保留根目录的 `SKILL.md` 和 `skills/` 子目录。
 
-```
-安装 design-change-review skill：
-git clone https://github.com/Euraxluo/design-change-review.git ~/.agents/skills/design-change-review
-装完读它的 SKILL.md 确认可用。
-（可选，系统流程交互图）再装 Archify：
-git clone --depth 1 https://github.com/tt-a1i/archify.git /tmp/archify-src
-cp -r /tmp/archify-src/archify ~/.agents/skills/archify
-node ~/.agents/skills/archify/bin/archify.mjs doctor 应输出 "Archify is ready."
+```sh
+SKILL="$HOME/.agents/skills/design-change-review"
+git clone https://github.com/Euraxluo/design-change-review.git "$SKILL"
+node "$SKILL/scripts/skills.mjs" --check
+node "$SKILL/scripts/build.mjs" --doctor
 ```
 
-Claude Code 用户也可以用 `npx skills` 安装器（支持 claude-code/codex/cursor/opencode 多目标）：
+已有安装时先检查实际目录、软链接和未提交修改。使用 Git 安装且工作树干净时可执行 `git -C "$SKILL" pull --ff-only`。更新技能后，对已有方案重新构建即可使用新版工作台，方案轮次保持不变。
 
-```
-npx -y skills@latest add https://github.com/Euraxluo/design-change-review --skill design-change-review --agent claude-code --global --copy --yes
-```
+可选工具按需准备。生成交互式系统图可参考 [Archify 集成说明](references/archify-integration.md)。跨会话返工复盘需要 Python 3.11 或更高版本，普通方案评审无需 Python。
 
-**方式二：手动安装**
+## 版本管理
 
-```bash
-git clone https://github.com/Euraxluo/design-change-review.git ~/.agents/skills/design-change-review
-```
+**一个方案，一个目录，一个当前入口。** 方案的 `v1`、`v2`、`v3` 表示评审轮次。界面里的「改动前 / 改动后」对比业务现状与提案。上面的 `1.8.0` 是技能版本。
 
-> 项目级安装（团队开箱一致，推荐团队用这个）：clone 到
-> `<project>/.agents/skills/design-change-review`，评审产物落在
-> `<project>/.agents/jdr/<日期>-<名称>/`，spec、preview、反馈全部跟仓库走，
-> 队友 clone 即得同一套 skill 与历史评审。
+下图展示在路线规划示例的 v2 上合入四类评审结果后生成的 v3。
 
-装好后各平台的 skill 目录约定：
+![版本记录列出 v3 的四项变动、来源技能、条目定位和查看 v1、v2 的入口](docs/screenshots/review-history.png)
 
-| Agent | 用户级目录 | 项目级目录 |
-|---|---|---|
-| Claude Code / OpenCode / Codex CLI | `~/.agents/skills/` | `<project>/.agents/skills/` |
-| Cursor | `~/.cursor/skills/` 或 `~/.agents/skills/` | `<project>/.cursor/skills/` |
+| 评审目录中的文件 | 用途 |
+| --- | --- |
+| `spec.json` | 当前方案，版本号以这里的 `version` 为准 |
+| `preview.html` | 当前工作台。浏览器中的编辑和批注在回写前仍是草稿 |
+| `spec-v2.json` | 第 2 版的方案快照，后续回写不会覆盖它 |
+| `feedback-v2-*.md` | 基于第 2 版导出的反馈 |
+| `inbox/` | 等待核对或已合入的配套技能结果 |
+| `evidence/` | 截图等素材。要准确回看旧画面，更新素材时请使用新文件名 |
 
-## 一句话上手
+**分享前检查历史范围。** `review.mjs --build` 生成的本地工作台包含历史方案全文。只需分享当前内容时，可用 `build.mjs` 和 `embed.mjs` 另建一份文件，保留版本摘要和条目编号，去掉历史正文。
 
-**已安装，直接说：**
+<details>
+<summary>维护命令 · 项目总览、反馈回写、恢复和分享</summary>
 
-> 用 design-change-review skill（位于 ~/.agents/skills/design-change-review，没找到就先 `git clone https://github.com/Euraxluo/design-change-review.git ~/.agents/skills/design-change-review`），把我们刚讨论的「XXX」方案做成确认原型（含页面改动前后、系统流程、数据库和中间件变更），构建完自测交互后给我 preview.html。
+在业务项目根目录中设置路径，`DIR` 换成实际方案目录。
 
-**English：**
-
-> Use the design-change-review skill (at ~/.agents/skills/design-change-review; if missing, first `git clone https://github.com/Euraxluo/design-change-review.git ~/.agents/skills/design-change-review`) to turn the plan we just discussed into a confirmation prototype — UI before/after, system flow, DB & middleware changes — verify interactions, then hand me preview.html.
-
-这句话自带兜底：**没装也会自己 clone 安装**。Agent 收到后的执行链：
-读 `SKILL.md` → 按 `references/workflow.md` 盘点现状 → 写 spec → `build` + `embed` →
-Playwright 自测 → 交付单文件原型。你评审后点「复制反馈」粘回去，再说一句
-「落实反馈，version+1」即可进入下一轮。
-
-## 快速开始
-
-```bash
-SKILL=~/.agents/skills/design-change-review
-
-# 1. 写 spec（完整字段见 references/spec-format.md）
-mkdir -p .agents/jdr/20260101-my-feature
-$EDITOR .agents/jdr/20260101-my-feature/spec.json
-
-# 2. 构建（校验+徽标注入，出错阻断）+ 截图内嵌
-node $SKILL/scripts/build.mjs .agents/jdr/20260101-my-feature/spec.json
-node $SKILL/scripts/embed.mjs  .agents/jdr/20260101-my-feature/preview.html
-
-# 3. 交给业务方 → 他们点「复制反馈」粘贴回来
-node $SKILL/scripts/apply-feedback.mjs feedback-v2.md .agents/jdr/20260101-my-feature/spec.json
+```sh
+SKILL="$HOME/.agents/skills/design-change-review"
+DIR=".agents/jdr/20261214-route"
+node "$SKILL/scripts/review.mjs" .agents/jdr --status
+node "$SKILL/scripts/review.mjs" "$DIR/spec.json" --status --json
 ```
 
-（可选）系统流程用 Archify 渲染并包上点选批注外壳，全文塞进 `sysflows[i].embedHtml`：
+每轮根据输入选择 **一条** 回写命令。`FEEDBACK` 指向收到的反馈文件。可追加 `--dry-run` 预演。
 
-```bash
-archify="node ~/.agents/skills/archify/bin/archify.mjs"
-$archify render architecture arch.json arch.html
-node $SKILL/scripts/wrap-archify.mjs arch.html -o arch-review.html --flow sys-1
+```sh
+# 工作台中的结构编辑
+node "$SKILL/scripts/apply-feedback.mjs" "$FEEDBACK" "$DIR/spec.json"
+
+# 只有批注，需要修改方案
+node "$SKILL/scripts/apply-feedback.mjs" "$FEEDBACK" "$DIR/spec.json" --next
+
+# 只有口述的新要求，先备份再编辑当前方案
+node "$SKILL/scripts/apply-feedback.mjs" --next "$DIR/spec.json"
+
+# 将 v1 的内容恢复成新一轮
+node "$SKILL/scripts/apply-feedback.mjs" --restore 1 "$DIR/spec.json"
 ```
 
-## 设计原则
+同一轮内落实剩余意见后重新构建。单纯查看、确认和构建都不增加版本号。
 
-1. **单一事实源** —— 徽标编号、批注、反馈导出全部构建期/运行时同源派生，禁止手写
-2. **先盘点后变更** —— 数据库只允许真实存在的表；"不动"的表也显式列出防遗漏
-3. **中间件最小化** —— 默认不引入新组件；引入必须给量化依据与选型对比
-4. **构建期质量门** —— 跨池 id 冲突 / 悬空引用 / 缺上下文一律阻断构建
-5. **单文件离线** —— 截图与图全部内嵌，`file://` 直开、可发任意 IM
-6. **零运行时依赖** —— 产物为原生 HTML/JS；构建脚本仅 Node 标准库
+```sh
+node "$SKILL/scripts/review.mjs" "$DIR/spec.json" --build
+```
 
-## 文档
+单独生成不含历史正文的分享文件。
 
-| 文档 | 内容 |
-|---|---|
-| [工作法 + 踩坑记录](references/workflow.md) | **第一次使用必读**：现状盘点→复刻→批注闭环→Playwright 必测清单 |
-| [spec 格式](references/spec-format.md) | 全部字段契约（含扩展：复刻 HTML / sysflows / datachanges / middleware） |
-| [Archify 集成](references/archify-integration.md) | 分工、命令、schema 要点、陷阱 |
-| [runtime 架构笔记](references/runtime-notes.md) | 渲染管线、函数地图、修改入口、历史陷阱 |
-| [路线图](ROADMAP.md) | v1.1 → v1.3 |
+```sh
+node "$SKILL/scripts/build.mjs" "$DIR/spec.json" -o "$DIR/share.html"
+node "$SKILL/scripts/embed.mjs" "$DIR/share.html"
+```
 
-## 贡献
+</details>
 
-- [贡献指南](CONTRIBUTING.md)：本地检查清单 + runtime 镜像逻辑同步约定
-- [安全策略](SECURITY.md)
+## 配套技能
 
-## License
+五个配套技能随主入口一起安装和更新，优先使用本仓库的版本。点击技能名可以查看它的工作方式。
 
-Apache-2.0。截图来自真实项目产物（[Archify](https://github.com/tt-a1i/archify) 部分遵循其自身 Apache-2.0）。
+| 配套技能 | 评审人能核对什么 | 工作台位置 |
+| --- | --- | --- |
+| [intent-review](skills/intent-review/SKILL.md) | 压缩间距还是折叠内容，为什么选这个方案 | 需求意图 `IT-*` |
+| [change-boundary](skills/change-boundary/SKILL.md) | 哪些字段必须保留，哪些功能不动 | 变更边界 `BD-*` |
+| [behavior-review](skills/behavior-review/SKILL.md) | 添加、取消、失败时，原路线如何显示 | 行为规则 `BR-*` |
+| [acceptance-preview](skills/acceptance-preview/SKILL.md) | 谁在哪个环境做了什么，实际观察到什么 | 验收预演 `AC-*` |
+| [rework-miner](skills/rework-miner/SKILL.md) | 仅在明确要求跨会话复盘时分析返工原因 | 原始会话不写入方案 |
+
+**已有讨论怎么带回来？** 让 Agent 把确认的结论整理为带原方案编号和基线的结果文件。独立行为决策表可以直接交回绑定当前方案的 Markdown 或 JSON。脚本只合入已提供的结果，不会自动读取其他会话。规则已确认和产品已验证分别记录。
+
+```sh
+# 将 DIR 换成实际方案目录
+DIR=".agents/jdr/20261214-route"
+
+# 使用内置行为评审模板，生成与当前方案绑定的决策表
+node "$SKILL/scripts/review.mjs" "$DIR/spec.json" --table
+
+# 将收到的结果放进方案目录的 inbox/，先预演再合入
+node "$SKILL/scripts/review.mjs" "$DIR/spec.json" --merge --dry-run
+node "$SKILL/scripts/review.mjs" "$DIR/spec.json" --merge
+```
+
+合并会更新评审条目并重建预览。涉及真实页面或业务逻辑的变更仍需单独落实和验收。详见[配套结果回写](references/review-results.md)。
+
+## 大变更设计验证
+
+涉及并发、权限、跨服务协议或复杂状态流转时，建议在**设计定稿后、编码前**，用独立项目 [verify-earned-trust](https://github.com/Euraxluo/verify-earned-trust) 检查关键约束。例如，页面上能看到新增途经点，仍需考虑两次算路的结果乱序返回时会发生什么。
+
+> 用 $verify-earned-trust 对刚定稿的路线规划方案做模型检查。用户连续修改两次途经点，第一次请求最后才返回，它能覆盖第二次的结果吗？请给出反例或检查范围，并关联原来的行为规则。
+
+把发现的反例写回对应的 `BR-*`，把需要实测的场景放入 `AC-*`。模型在给定范围内未发现反例，实际产品仍需按目标环境验收。仅在明确点名或要求形式化验证时使用此独立技能。[查看验证交接示例](references/design-verification.md)
+
+## 更多评审视图
+
+| 界面与交互 | 系统与数据 |
+| --- | --- |
+| [界面前后对照](docs/screenshots/tab-ui.png) · [改动详情](docs/screenshots/detail-unit.png) | [系统流程图](docs/screenshots/tab-sysflow.png) · [数据库字段对比](docs/screenshots/tab-db.png) |
+| [流程泳道](docs/screenshots/tab-flows.png) · [反馈汇总](docs/screenshots/tab-feedback.png) | [中间件与任务](docs/screenshots/tab-mw.png) · [后端接口](docs/screenshots/tab-backend.png) |
+
+## 文档与贡献
+
+- **使用**　[技能入口](SKILL.md) · [选择配套技能](references/entry-routing.md) · [评审与验证流程](references/workflow.md)
+- **开发**　[方案字段与反馈格式](references/spec-format.md) · [运行时架构](references/runtime-notes.md) · [贡献指南](CONTRIBUTING.md)
+- **项目**　[路线图](ROADMAP.md) · [完整 Changelog](CHANGELOG.md) · [安全策略](SECURITY.md) · [Apache-2.0 许可证](LICENSE)

@@ -1,0 +1,4 @@
+interface:
+  display_name: "返工归因"
+  short_description: "复盘多轮对话里的意图偏差、漏做和验收缺口，给出改进顺序"
+  default_prompt: "使用 $rework-miner 复盘最近三个月的本机 Codex 返工，说明该优先改进哪项协作流程。"

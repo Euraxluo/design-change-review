@@ -4,6 +4,7 @@
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { dirname, basename, resolve, join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { fingerprint, reviewFiles, reviewHistory, snapshotVersion, versionOf } from './versions.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const assets = join(here, '..', 'assets');
@@ -13,9 +14,10 @@ const OVERLAY = new Set(['modal', 'drawer', 'popover', 'menu']);
 const CHANGES = new Set(['added', 'removed', 'modified', 'unchanged']);
 const IA_ACTIONS = new Set(['open', 'close', 'navigate', 'toggle', 'show', 'hide', 'state', 'back']);
 const ACTORS = new Set(['user', 'frontend', 'backend', 'db', 'external', 'system']);
+const EXT_POOLS = ['intent', 'boundary', 'behaviors', 'acceptance'];
 
 function usage(code) {
-  console.log('用法: node build.mjs <spec.json> [-o <out.html>] [--check]\n       node build.mjs --doctor   环境自检\n  默认输出到 spec 同目录的 preview.html；--check 只校验不生成。');
+  console.log('用法: node build.mjs <spec.json> [-o <out.html>] [--check] [--with-history]\n       node build.mjs --doctor   环境自检\n  当前版生成 preview.html，历史快照生成 preview-vN.html。--with-history 内嵌本地历史全文。--check 只校验不生成。');
   process.exit(code);
 }
 
@@ -30,7 +32,7 @@ async function doctorAll() {
   const [maj] = process.versions.node.split('.').map(Number);
   maj >= 18 ? ok('Node.js ≥ 18', 'v' + process.versions.node) : bad('Node.js ≥ 18', '当前 v' + process.versions.node);
   // 资产完整
-  for (const f of ['assets/runtime.js', 'assets/style.css', 'assets/template.html', 'scripts/build.mjs', 'scripts/embed.mjs', 'scripts/apply-feedback.mjs', 'scripts/wrap-archify.mjs', 'scripts/extract-gorm.mjs']) {
+  for (const f of ['assets/runtime.js', 'assets/style.css', 'assets/template.html', 'scripts/build.mjs', 'scripts/embed.mjs', 'scripts/apply-feedback.mjs', 'scripts/versions.mjs', 'scripts/review.mjs', 'scripts/results.mjs', 'scripts/wrap-archify.mjs', 'scripts/extract-gorm.mjs', 'scripts/skills.mjs', 'references/entry-routing.md']) {
     existsSync(join(here, '..', f)) ? ok('文件 ' + f) : bad('文件 ' + f, '缺失');
   }
   // 示例可构建
@@ -58,7 +60,7 @@ for (let i = 0; i < args.length; i++) {
   const a = args[i];
   if (a === '-o' || a === '--out') out = args[++i];
   else if (a === '--check') checkOnly = true;
-  else if (a === '--doctor' || a === '--no-lint-siblings') continue;
+  else if (a === '--doctor' || a === '--no-lint-siblings' || a === '--with-history') continue;
   else if (a === '-h' || a === '--help') usage(0);
   else if (!specPath) specPath = a;
   else usage(2);
@@ -79,45 +81,23 @@ try { spec = JSON.parse(raw); } catch (e) {
 }
 
 const { errors, warnings, summary } = validate(spec);
+const snapshot = snapshotVersion(specPath);
+let version;
+try {
+  version = versionOf(spec);
+  if (snapshot !== null && snapshot !== version) errors.push('快照文件名与方案 version 不符');
+} catch (error) { errors.push(error.message); }
 for (const w of warnings) console.log('⚠ ' + w);
 for (const e of errors) console.error('✖ ' + e);
 console.log(summary);
 
 // ---- R6 存量并入 lint: 同目录其他未实施 prototype spec 若已收录相同路由，本 spec 应并入而非新开 ----
-if (!noLintSiblings) {
+if (!noLintSiblings && snapshot === null && spec.stage !== 'done') {
   try {
-    const fsMod = await import('node:fs');
-    const readdirSync = fsMod.readdirSync;
-    // 扫描范围: spec 所在目录的同级 spec 文件 + .agents/jdr 下兄弟目录里的 spec*.json（R6 的漏洞正是"开新目录"——只扫同目录永远抓不到）
     const dir = dirname(specPath);
-    // jdrRoot legacy var removed: walk-up logic above finds .agents/jdr from the spec dir
-    // 同目录的 spec*.json 是同一设计的版本历史，不算 sibling；只扫 .agents/jdr 下兄弟目录的 live spec
-    const candidates = [];
     let jdr = dirname(dir);
     while (jdr && basename(jdr) !== 'jdr' && jdr !== dirname(jdr)) jdr = dirname(jdr);
-    if (basename(jdr) === 'jdr') {
-      for (const d of readdirSync(jdr, { withFileTypes: true })) {
-        if (!d.isDirectory()) continue;
-        const sub = join(jdr, d.name);
-        if (resolve(sub) === resolve(dir)) continue;
-        // archive/ 是历史归档（已并入或废弃），不参与 R6；live spec 可能埋一层（<jdr>/<dir>/spec.json 或 <jdr>/<dir>/<design-name>/spec.json）
-        const tryPush = (folder) => {
-          try {
-            for (const f of readdirSync(folder)) {
-              if (f === 'spec.json' || /^spec-v\d+\.json$/.test(f)) candidates.push(join(folder, f));
-            }
-          } catch { /* unreadable dir */ }
-        };
-        if (d.name === 'archive') continue;
-        tryPush(sub);
-        try {
-          for (const d2 of readdirSync(sub, { withFileTypes: true })) {
-            if (d2.isDirectory() && d2.name !== 'archive') tryPush(join(sub, d2.name));
-          }
-        } catch { /* */ }
-      }
-    }
-    const seen = new Set();
+    const candidates = basename(jdr) === 'jdr' ? reviewFiles(jdr) : [];
     const routesOf = (sp) => {
       const rs = new Set();
       for (const p of sp.pages || []) {
@@ -127,10 +107,8 @@ if (!noLintSiblings) {
       return rs;
     };
     const myRoutes = routesOf(spec);
-    for (const cand of candidates) {
-      const rp = resolve(cand);
-      if (rp === specPath || seen.has(rp)) continue;
-      seen.add(rp);
+    for (const rp of candidates) {
+      if (dirname(rp) === dir) continue;
       let sib;
       try { sib = JSON.parse(readFileSync(rp, 'utf8')); } catch { continue; }
       if (sib.stage === 'done' || !Array.isArray(sib.pages)) continue;
@@ -148,6 +126,12 @@ if (checkOnly) { console.log('✔ 校验通过'); process.exit(0); }
 const template = readFileSync(join(assets, 'template.html'), 'utf8');
 const css = readFileSync(join(assets, 'style.css'), 'utf8');
 const runtime = readFileSync(join(assets, 'runtime.js'), 'utf8');
+const snapshots = {};
+const capture = old => {
+  const number = versionOf(old);
+  snapshots[number] = { baseHash: fingerprint(old), spec: injectReplicaUnits(structuredClone(old)) };
+};
+const review = { snapshot: snapshot !== null, baseHash: fingerprint(spec), history: reviewHistory(specPath, spec, args.includes('--with-history') ? capture : null) };
 spec = injectReplicaUnits(spec);
 // 校验: data-unit-miss
 const missCount = JSON.stringify(spec).split('data-unit-miss').length - 1;
@@ -213,11 +197,18 @@ function injectReplicaUnits(spec) {
 }
 
 const html = template
-  .replace('__TITLE__', () => escapeHtml((spec.title || '方案变更') + ' · 变更预览'))
+  .replace('__TITLE__', () => escapeHtml((spec.title || '方案变更') + (review.snapshot ? ' · 历史快照 v' : ' · 方案 v') + version))
+  .replace('__REVIEW__', () => JSON.stringify(review).replace(/</g, '\\u003c'))
+  .replace('__SNAPSHOTS__', () => JSON.stringify(snapshots).replace(/</g, '\\u003c'))
   .replace('/*__STYLE__*/', () => css)
   .replace('/*__RUNTIME__*/', () => runtime.replace(/<\/script/gi, '<\\/script'))
   .replace('__SPEC__', () => specJson);
-const outPath = resolve(out || join(dirname(specPath), 'preview.html'));
+const livePreview = join(dirname(specPath), 'preview.html');
+const outPath = resolve(out || (review.snapshot ? join(dirname(specPath), `preview-v${version}.html`) : livePreview));
+if (review.snapshot && outPath.toLowerCase() === livePreview.toLowerCase()) {
+  console.error('✖ 历史快照不能覆盖当前 preview.html，请保留默认的版本文件名');
+  process.exit(1);
+}
 mkdirSync(dirname(outPath), { recursive: true });
 writeFileSync(outPath, html);
 console.log('✔ 已生成 ' + outPath + '（' + Math.round(html.length / 1024) + ' KB）');
@@ -232,6 +223,9 @@ function validate(spec) {
   const bump = (b, o) => { if (o && b[o.change] !== undefined) b[o.change]++; };
   if (!spec || typeof spec !== 'object' || Array.isArray(spec)) return { errors: ['spec 顶层必须是 JSON 对象'], warnings, summary: '' };
   if (!spec.title) warnings.push('缺少 title（预览标题）');
+  if (spec.reviewSources !== undefined && (!Array.isArray(spec.reviewSources) || spec.reviewSources.some(entry =>
+    !entry || !Number.isSafeInteger(entry.version) || typeof entry.skill !== 'string' || !Array.isArray(entry.ids) || entry.ids.some(id => typeof id !== 'string')
+  ))) errors.push('reviewSources 必须是包含 version、skill、ids 的来源记录数组');
   if (spec.stage && !['prototype', 'implementing', 'done'].includes(spec.stage)) warnings.push('stage 应为 prototype / implementing / done，收到 "' + spec.stage + '"');
   for (const k of ['pages', 'flows', 'backend', 'changes', 'questions']) if (spec[k] !== undefined && !Array.isArray(spec[k])) errors.push(k + ' 必须是数组');
   const ids = new Map();
@@ -351,6 +345,42 @@ function validate(spec) {
   }
   const sysflows = Array.isArray(spec.sysflows) ? spec.sysflows : [];
   for (const m of sysflows) { reg(m, '系统流程「' + (m.name || m.id || '?') + '」'); }
+  // 可选依据池: intent / boundary / behaviors / acceptance
+  const EXT_DEF = {
+    intent: { label: '需求意图', statuses: new Set(['confirmed', 'open']) },
+    boundary: { label: '变更边界' },
+    behaviors: { label: '行为规则', statuses: new Set(['verified', 'planned', 'unverified']) },
+    acceptance: { label: '验收预演', statuses: new Set(['verified', 'planned', 'blocked']) }
+  };
+  for (const key of EXT_POOLS) {
+    const def = EXT_DEF[key];
+    const list = spec[key];
+    if (list === undefined) continue;
+    if (!Array.isArray(list)) { errors.push(key + ' 必须是数组'); continue; }
+    for (const it of list) {
+      if (!it || typeof it !== 'object' || Array.isArray(it)) { errors.push(def.label + '：条目必须是对象'); continue; }
+      const where = def.label + '「' + (it.id || it.area || it.title || it.q || it.entry || '?') + '」';
+      if (it.id == null) errors.push(where + '：缺少 id（反馈补丁和批注需要稳定 id）');
+      else reg(it, where);
+      // boundary.change is free text ("compressed the card", "added a plus button"), not the
+      // UI change enum used by pages/nodes. Do not reinterpret it as added/removed/modified.
+      if (key === 'boundary') {
+        if (it.change != null && typeof it.change !== 'string') errors.push(where + '：change 是边界自由文本，必须是字符串');
+        if (it.before != null && (typeof it.before !== 'object' || Array.isArray(it.before))) errors.push(where + '：before 必须是对象（边界条目通常不需要 before）');
+      } else {
+        chk(it, where);
+      }
+      if (def.statuses && it.status != null && !def.statuses.has(it.status)) {
+        warnings.push(where + '：status "' + it.status + '" 不在 ' + [...def.statuses].join(' / ') + '，工作台会按未知状态显示');
+      }
+      if (it.options !== undefined && !Array.isArray(it.options)) errors.push(where + '：options 必须是数组');
+      if (it.chosen && Array.isArray(it.options) && !it.options.includes(it.chosen)) warnings.push(where + '：chosen 不在 options 里（仍会显示，但请核对）');
+    }
+  }
+  if (spec.route !== undefined) {
+    if (!spec.route || typeof spec.route !== 'object' || Array.isArray(spec.route)) errors.push('route 必须是对象');
+    else for (const k of ['selected', 'skipped']) if (spec.route[k] !== undefined && !Array.isArray(spec.route[k])) errors.push('route.' + k + ' 必须是数组');
+  }
   // 引用闭合: trigger / on.target / flow node 必须指向存在的 id
   {
     const ids2 = new Set();
@@ -374,6 +404,7 @@ function validate(spec) {
       for (const ov of pg.overlays || []) { if (ov.trigger) for (const x of (Array.isArray(ov.trigger) ? ov.trigger : [ov.trigger])) checkRef(x, '弹层「' + (ov.label || ov.id) + '」trigger'); }
     }
     for (const f of flows.concat(sysflows)) for (const s of f.steps || []) { if (s && s.node) for (const x of (Array.isArray(s.node) ? s.node : [s.node])) checkRef(x, '流程「' + (f.name || f.id) + '」步骤 node'); }
+    for (const it of (spec.behaviors || [])) if (it && it.uiRef) checkRef(it.uiRef, '行为规则「' + (it.id || '?') + '」 uiRef');
   }
   // modified 上下文: 变更条目必须带 before 或 note(扩展池)
   for (const pool of [['backend', backend], ['datachanges', datachanges], ['middleware', middleware]]) {
@@ -382,7 +413,8 @@ function validate(spec) {
     }
   }
   const f = (b) => '+' + b.added + ' −' + b.removed + ' ~' + b.modified;
-  const summary = '· 页面 ' + pages.length + '（' + f(cnt.pages) + '）· 界面元素变化 ' + f(cnt.nodes) + ' · 流程 ' + flows.length + '（步骤 ' + f(cnt.steps) + '）· 后端 ' + backend.length + ' 个模块（' + f(cnt.be) + '）';
+  const extSummary = EXT_POOLS.map((k) => (spec[k] || []).length ? EXT_DEF[k].label + ' ' + spec[k].length : null).filter(Boolean);
+  const summary = '· 页面 ' + pages.length + '（' + f(cnt.pages) + '）· 界面元素变化 ' + f(cnt.nodes) + ' · 流程 ' + flows.length + '（步骤 ' + f(cnt.steps) + '）· 后端 ' + backend.length + ' 个模块（' + f(cnt.be) + '）' + (extSummary.length ? ' · 依据 ' + extSummary.join(' / ') : '');
   if (!pages.length && !flows.length && !backend.length) warnings.push('spec 里没有 pages / flows / backend，预览将是空的');
 
   // ---- v1.5 htmlOverlay-only 覆盖层提示（画布空抽屉回退教训）----

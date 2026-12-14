@@ -1,0 +1,7 @@
+interface:
+  display_name: "意图复核"
+  short_description: "从随口方案反推真实目标、区分事实与假设，优先自查并控制追问，低风险直做。"
+  default_prompt: "使用 $intent-review 结合现有代码或界面批注复核这段需求的真实目标，先查证事实再决定直接修改还是集中确认关键选择。"
+
+policy:
+  allow_implicit_invocation: true

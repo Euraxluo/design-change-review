@@ -17,6 +17,14 @@ jobs:
           for f in scripts/*.mjs; do node --check "$f" || exit 1; done
       - name: Syntax check runtime
         run: node --check assets/runtime.js
+      - name: Check routing decisions
+        run: |
+          node scripts/skills.mjs --check
+          node scripts/test-routing.mjs
+          node scripts/review.mjs examples/route-review/spec.json --table
+          node scripts/review.mjs examples/route-review/spec.json --build
+      - name: Check review versions
+        run: node scripts/test-versions.mjs
 
   structure:
     runs-on: ubuntu-latest
@@ -24,12 +32,14 @@ jobs:
       - uses: actions/checkout@v4
       - name: Required files present
         run: |
-          for f in SKILL.md README.md CHANGELOG.md LICENSE references/workflow.md references/spec-format.md; do
+          for f in SKILL.md README.md CHANGELOG.md LICENSE references/workflow.md references/spec-format.md references/review-results.md skills/behavior-review/assets/decision-table-template.html skills/rework-miner/scripts/{mine.py,report.py,report.html}; do
             [ -f "$f" ] || { echo "missing $f"; exit 1; }
           done
       - name: No stray artifacts committed
         run: |
-          ! git ls-files | grep -E 'node_modules|\.DS_Store|/preview\.html$'
+          if git ls-files | grep -Ev '^examples/demo-review/preview\.html$' | grep -E 'node_modules|\.DS_Store|(^|/)preview(-v[0-9]+)?\.html$'; then
+            exit 1
+          fi
 
   build-smoke:
     runs-on: ubuntu-latest
@@ -41,16 +51,17 @@ jobs:
       - name: Build minimal spec
         run: |
           mkdir -p /tmp/smoke
-          echo '{"title":"smoke","pages":[{"id":"p1","name":"P","root":{"id":"r1","type":"frame","children":[]},"change":"modified"}],"flows":[],"backend":[],"questions":[]}' > /tmp/smoke/spec.json
+          echo '{"title":"smoke","pages":[{"id":"p1","name":"P","root":{"id":"r1","type":"page","children":[]},"change":"added"}],"flows":[],"backend":[],"questions":[]}' > /tmp/smoke/spec.json
           node scripts/build.mjs /tmp/smoke/spec.json -o /tmp/smoke/preview.html
           node scripts/build.mjs /tmp/smoke/spec.json --check
       - name: Build with replica anchors
         run: |
           mkdir -p /tmp/smoke2
           cat > /tmp/smoke2/spec.json <<'SPEC'
-          {"title":"smoke2","pages":[{"id":"p1","name":"P","change":"modified","width":900,
-            "root":{"id":"r1","type":"frame","children":[
-              {"id":"sec1","type":"container","label":"列表","change":"modified","before":{"label":"旧列表"},"children":[]}
+          {"title":"smoke2","pages":[{"id":"p1","name":"P","change":"modified","note":"更新列表","width":900,
+            "root":{"id":"r1","type":"page","children":[
+              {"id":"shot","type":"image","src":"evidence/current-pages/p1.png"},
+              {"id":"sec1","type":"section","label":"列表","change":"modified","before":{"label":"旧列表"},"children":[]}
             ]},
             "htmlBefore":"<div data-replica-unit=\"sec1\">旧内容</div>",
             "htmlAfter":"<div data-replica-unit=\"sec1\">新内容</div>",
@@ -58,7 +69,7 @@ jobs:
            "flows":[],"backend":[],"questions":[]}
           SPEC
           node scripts/build.mjs /tmp/smoke2/spec.json -o /tmp/smoke2/preview.html
-          grep -q "data-unit-n" /tmp/smoke2/preview.html && echo "badge injected ✔"
+          grep -Fq 'data-replica-unit=\"sec1\" data-unit-n=\"1\"' /tmp/smoke2/preview.html
       - name: Validator rejects bad spec
         run: |
           mkdir -p /tmp/bad
@@ -98,10 +109,12 @@ jobs:
           cat > /tmp/r8t/s2.json <<'SPEC'
           {"title":"r8b","stage":"prototype","pages":[{"id":"a","name":"A","route":"/a","change":"modified","note":"x","root":{"id":"a-r","type":"page","change":"modified","note":"y","children":[{"id":"a-img","type":"image","src":"evidence/current-pages/a.png"}]}}],"sysflows":[{"id":"sf1","name":"S1","note":"暂不使用 archify：理由","steps":[{"id":"q1","actor":"user","text":"x"}]}],"flows":[],"backend":[]}
           SPEC
-          node scripts/build.mjs /tmp/r8t/s1.json -o /tmp/r8t/o1.html 2>&1 | tee /tmp/r8t/o1.txt
-          grep -q "格式红线R8: 1 条 sysflow" /tmp/r8t/o1.txt && echo "R8 warns lanes-without-reason ✔"
-          node scripts/build.mjs /tmp/r8t/s2.json -o /tmp/r8t/o2.html 2>&1 | tee /tmp/r8t/o2.txt
-          ! grep -q "R8" /tmp/r8t/o2.txt && echo "R8 exempts lanes-with-reason ✔"
+          mkdir -p /tmp/r8t/with/.agents/skills/archify/bin
+          touch /tmp/r8t/with/.agents/skills/archify/bin/archify.mjs
+          HOME=/tmp/r8t/with node scripts/build.mjs /tmp/r8t/s1.json -o /tmp/r8t/o1.html 2>&1 | tee /tmp/r8t/o1.txt
+          grep -q "格式红线R8: 1 条 sysflow" /tmp/r8t/o1.txt
+          HOME=/tmp/r8t/with node scripts/build.mjs /tmp/r8t/s2.json -o /tmp/r8t/o2.html 2>&1 | tee /tmp/r8t/o2.txt
+          if grep -q "格式红线R8" /tmp/r8t/o2.txt; then exit 1; fi
           HOME=/tmp/r8t/nohome node scripts/build.mjs /tmp/r8t/s1.json -o /tmp/r8t/o3.html 2>&1 | tee /tmp/r8t/o3.txt
           grep -q "降级放行" /tmp/r8t/o3.txt && echo "R8 degrade-pass without archify ✔"
       - name: R7 htmlOverlay-only overlay renders canvas skeleton + demo shortcut (runtime-smoke covers click path)
@@ -137,6 +150,32 @@ jobs:
           fi
           printf '\x89PNG\r\n\x1a\n' > /tmp/emb/evidence/current-pages/nope.png
           node scripts/embed.mjs /tmp/emb/preview.html | grep -q "内嵌截图 1 张" && echo "embed default-root discovery ✔"
+      - name: Build four review sections and apply free-text feedback
+        run: |
+          mkdir -p /tmp/ext
+          cat > /tmp/ext/spec.json <<'SPEC'
+          {"title":"ext-smoke","stage":"prototype","version":1,
+           "intent":[{"id":"IT-01","q":"压到哪一步？","options":["压缩间距","折叠到二级面板"],"chosen":"压缩间距","status":"confirmed"}],
+           "boundary":[{"id":"BD-01","area":"导航卡片","change":"压缩间距，保留策略和收费","keep":"策略、收费、时长","avoid":"不改计价","verify":"首屏可见"}],
+           "behaviors":[{"id":"BR-01","title":"加号添加途经点","precondition":"已有路线","action":"点加号","result":"新增行，旧线仍在","status":"verified","uiRef":"btn"}],
+           "acceptance":[{"id":"AC-01","environment":"本机","role":"调度员","entry":"路线页","action":"点加号","expected":"旧线仍在","status":"verified"}],
+           "flows":[{"id":"f1","name":"F","change":"added","steps":[{"id":"s1","actor":"user","text":"点加号","node":"btn"}]}],
+           "pages":[{"id":"p1","name":"P","route":"/p","change":"added","root":{"id":"r1","type":"page","children":[{"id":"btn","type":"button","label":"加号","change":"added"}]}}]}
+          SPEC
+          node scripts/build.mjs /tmp/ext/spec.json -o /tmp/ext/preview.html > /tmp/ext/build.txt
+          grep -q "依据 需求意图 1 / 变更边界 1 / 行为规则 1 / 验收预演 1" /tmp/ext/build.txt
+          cat > /tmp/ext/feedback.md <<'MD'
+          # 原型反馈：ext-smoke
+          ## 用户直接对方案做的修改（按操作顺序）
+          1. 改边界自由文本
+          ```json
+          {"format":"jdr-patch@1","base":1,"ops":[{"op":"set","id":"BD-01","set":{"change":"压缩间距并保留策略两种选项"}}]}
+          ```
+          MD
+          node scripts/apply-feedback.mjs /tmp/ext/feedback.md /tmp/ext/spec.json
+          grep -q '"change": "压缩间距并保留策略两种选项"' /tmp/ext/spec.json
+          grep -q '"version": 2' /tmp/ext/spec.json
+          node scripts/build.mjs /tmp/ext/spec.json -o /tmp/ext/preview-v2.html
 
   wrap-smoke:
     runs-on: ubuntu-latest

@@ -25,7 +25,7 @@ Agent 能基于文档/代码证据自答的问题，不要空着等用户——�
   "title": "任务管理：用标签替代分类",      // 预览标题
   "summary": "一两段话说明这次改动",        // 画布左侧「这次改什么」，可换行
   "stage": "prototype",                     // prototype（未实现）| implementing | done（实现后回顾）
-  "version": 1,                             // 每次根据反馈修改后 +1
+  "version": 1,                             // 方案轮次，正整数，省略按 1。一次回写只升一版
   "changes": [                              // 变更要点（写进反馈，供 Agent 对照）
     { "area": "frontend", "change": "added", "text": "新增标签管理页" }
   ],                                        // area: frontend | backend | data | api | flow | other；也可以直接写字符串
@@ -187,7 +187,9 @@ action：
 
 ### jdr-patch@1
 
-`base` 是补丁基于的 spec 版本，必须等于磁盘上 spec.json 的 version，否则脚本拒绝应用。节点（页面、元素、弹层、流程、步骤、后端模块和条目）都按 `id` 定位；`parent` 为 `"#spec"` 表示 spec 本身。
+`base` 是评审所依据的 `spec.json` 轮次。新预览在补丁里附 `baseHash`，完整方案里附 `basedOnVersion` 和 `basedOnHash`。指纹取自注入标注和截图前的 spec，按对象键排序后序列化计算 SHA-256，保留数组顺序。只调整 JSON 缩进或对象键顺序不影响指纹。外部图片内容不参与计算。
+
+回写会核对反馈头、补丁和完整方案提供的基线，版本或指纹不符时停止。旧反馈有版本无指纹时只校验版本并提示人工核对。纯批注也会导出 `ops: []`，用于校验基线，默认不写文件。`--next` 可在落实批注前主动备份升版。节点按 `id` 定位，`parent` 为 `"#spec"` 表示 spec 本身。
 
 | op | 字段 | 含义 |
 |---|---|---|
@@ -283,3 +285,93 @@ modal/drawer/popover/menu 节点可带 `htmlOverlay`：该浮层的复刻 HTML�
   - `navigate` → 页面 id
 - `trigger` 字段是**触发元素 id**（连线用），不是说明文字；说明写 `note`
 - 复刻 HTML 里的可点元素要挂 `data-kind="node" data-id="<spec节点id>"`，演示模式才会走 runIA
+
+## 方案依据：intent / boundary / behaviors / acceptance（v1.8+，全部可选）
+
+这四个池只有「存在且非空」时才出现对应 tab；缺省时旧 spec 不产生空白 tab。条目都按 `id` 参与批注、jdr-patch 和 `apply-feedback.mjs` 回写，id 在整个 spec 内唯一。
+
+### intent[]（需求意图）
+
+```jsonc
+{
+  "id": "IT-01",
+  "q": "“压低卡片”要做到哪一步？",
+  "options": ["压缩间距，保留全部入口", "折叠信息到二级面板"],
+  "chosen": "压缩间距，保留全部入口",
+  "default": "先按压缩间距实现",       // 用户不回答时的非阻塞默认
+  "evidence": "用户明确保留策略和收费",
+  "impact": "选二级面板会多一次点击",
+  "status": "confirmed"                // confirmed | open
+}
+```
+
+`options` 是候选交付结果，不是普通 UI 选项。工作台在编辑模式可点选项切换 `chosen`；批注按 `IT-*` 编号回写。
+
+### boundary[]（变更边界）
+
+```jsonc
+{
+  "id": "BD-01",
+  "area": "导航卡片",
+  "change": "压缩间距，策略两种选项/收费/时长保持可见", // 自由文本，不是 added/removed/modified 枚举
+  "keep": "策略展示、收费、时长、开始导航",
+  "avoid": "不改计价规则、不折叠收费",
+  "verify": "改完从路线规划页核对策略/收费/时长仍可见"
+}
+```
+
+**`boundary[].change` 是业务自由文本**，build 不按 UI change 枚举校验，`stripSpec` 也不会把内容为 `unchanged` 的自由文本删掉；补丁回写按普通字符串字段处理。
+
+### behaviors[]（行为规则）
+
+```jsonc
+{
+  "id": "BR-01",                       // 沿用 behavior-review 的 BR-* / BR-UNK-*，已有业务规则 ID 原样保留
+  "title": "已有路线时添加途经点",
+  "precondition": "已有路线，3 个站点（含 1 个途经点）",
+  "action": "点左侧「＋ 添加途经点」",
+  "result": "新增待填写行；原路线和已有站点仍在",
+  "exception": "达到上限时按钮禁用；空白点不算路",
+  "counterexample": "点加号后旧线消失",
+  "evidence": "本机 preview 点按验证",
+  "uiRef": "wp-add",                   // 可选：指向界面节点 id，工作台提供「在界面上定位」
+  "status": "verified"                 // verified | planned | unverified
+}
+```
+
+`uiRef` 必须指向真实存在的节点 id；build 会做悬空引用检查。`verified` 只用于本轮真实执行并观察到结果的项目。
+
+### acceptance[]（验收预演）
+
+```jsonc
+{
+  "id": "AC-01",
+  "environment": "本机 Chromium · 离线 preview.html",
+  "role": "路线规划调度员",
+  "entry": "路线规划页 → 右侧导航卡片",
+  "action": "对比改动前后",
+  "expected": "策略两种选项、收费、时长仍在首屏",
+  "evidence": "preview 改动前/后复刻对照",
+  "status": "verified",                // verified | planned | blocked
+  "note": "只验证本机复刻夹具，不代表生产真机截图或目标端实测"
+}
+```
+
+`verified` = 本轮真实执行并观察到；`planned` = 计划验证；`blocked` = 缺目标端、账号、发布环境等条件。反馈导出保持这些状态，不把计划验证改写成已验证。
+
+### route（组合记录，可选）
+
+```jsonc
+"route": {
+  "stage": "prototype",
+  "selected": [
+    { "skill": "intent-review", "reason": "压低卡片有两种交付结果", "read": true },
+    { "skill": "change-boundary", "reason": "要保留策略和收费", "read": true }
+  ],
+  "skipped": [
+    { "skill": "rework-miner", "reason": "普通需求，未要求跨会话复盘" }
+  ]
+}
+```
+
+只记技能名、理由、是否实际读取和阶段，不写本机路径。工作台顶部显示本轮组合；旧 spec 没有该字段时不显示。

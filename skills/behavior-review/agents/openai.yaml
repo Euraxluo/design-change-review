@@ -1,0 +1,4 @@
+interface:
+  display_name: "有状态交互与规则评审"
+  short_description: "评审并编辑有状态交互与业务规则决策表，支持未知状态、批注导出与验收例沉淀"
+  default_prompt: "使用 $behavior-review 梳理有状态交互与业务规则，产出可编辑决策表、模拟场景与可复用验收例。"

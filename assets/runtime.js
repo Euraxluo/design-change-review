@@ -38,6 +38,13 @@ const AREAS = { frontend: '前端', backend: '后端', data: '数据', api: '接
 const CATS = ['位置/布局', '交互方式', '组件类型', '样式/风格', '文案', '功能缺失', '功能多余', '数据/字段', '流程/逻辑', '接口/后端', '其他'];
 const SEVS = ['必须改', '建议', '疑问'];
 const STYLE_TAGS = ['整体风格不符', '和现有页面不统一', '配色', '信息密度过高', '信息密度过低', '层级/导航不清', '交互方式不对', '文案语气', '移动端适配'];
+const EXT_POOLS = ['intent', 'boundary', 'behaviors', 'acceptance'];
+const EXT_LABEL = { intent: '需求意图', boundary: '变更边界', behaviors: '行为规则', acceptance: '验收预演' };
+const EXT_STATUS = {
+  intent: { confirmed: ['已确认', 'verified'], open: ['待定', 'open'] },
+  behaviors: { verified: ['已验证', 'verified'], planned: ['计划验证', 'planned'], unverified: ['未验证', 'unverified'] },
+  acceptance: { verified: ['已验证', 'verified'], planned: ['计划验证', 'planned'], blocked: ['未验证', 'blocked'] }
+};
 const PALETTE = [
   ['容器', ['section', 'row', 'card', 'form', 'list', 'item', 'tabs', 'toolbar']],
   ['浮层', ['modal', 'drawer', 'menu', 'popover']],
@@ -84,8 +91,12 @@ function btn(label, onclick, cls, title) { return h('button', { class: cls || nu
 
 // ------------------------------------------------------------------ state
 const RAW = document.getElementById('smyw-spec').textContent;
-const BASE = JSON.parse(RAW);
-const KEY = 'smyw:' + hash(RAW);
+let BASE = JSON.parse(RAW);
+BASE.version = Number(BASE.version ?? 1);
+const REVIEW = JSON.parse(document.getElementById('jdr-review').textContent);
+const SNAPSHOTS = JSON.parse(document.getElementById('jdr-snapshots').textContent);
+let liveSession = null;
+const KEY = 'smyw:' + hash(RAW) + (REVIEW.snapshot ? ':snapshot' : '');
 let S = loadState() || freshState();
 let undoStack = [];
 let redoStack = [];
@@ -97,8 +108,8 @@ let dropEl = null;
 let toastTimer = 0;
 
 function freshState() { return { spec: normalize(clone(BASE)), ops: [], comments: [], global: { tags: [], text: '', ref: '' }, answers: {}, approved: false, seq: 0 }; }
-function loadState() { const s = readJSON(KEY); return s && s.spec && Array.isArray(s.ops) && Array.isArray(s.comments) ? s : null; }
-function save() { writeJSON(KEY, S); writeJSON(KEY + ':ui', { tab: ui.tab, page: ui.page }); }
+function loadState() { const s = !REVIEW.snapshot && readJSON(KEY); return s && s.spec && Array.isArray(s.ops) && Array.isArray(s.comments) ? s : null; }
+function save() { if (REVIEW.snapshot) return; writeJSON(KEY, S); writeJSON(KEY + ':ui', { tab: ui.tab, page: ui.page }); }
 
 function normalize(spec) {
   if (!spec || typeof spec !== 'object' || Array.isArray(spec)) spec = {};
@@ -114,6 +125,12 @@ function normalize(spec) {
   spec.pages.forEach((p) => { fixId(p, 'page-'); fixChange(p); if (!p.name) p.name = p.id; if (!p.root || typeof p.root !== 'object') p.root = { type: 'page', children: [] }; if (!p.root.type) p.root.type = 'page'; fixNode(p.root); if (!Array.isArray(p.overlays)) p.overlays = []; p.overlays.forEach(fixNode); });
   spec.flows.forEach((f) => { fixId(f, 'flow-'); fixChange(f); if (!f.name) f.name = f.id; if (!Array.isArray(f.steps)) f.steps = []; f.steps.forEach((s) => { fixId(s, 's'); fixChange(s); if (!s.actor) s.actor = 'frontend'; }); });
   spec.backend.forEach((m) => { fixId(m, 'mod-'); fixChange(m); if (!m.name) m.name = m.id; if (!Array.isArray(m.items)) m.items = []; m.items.forEach((i) => { fixId(i, 'b'); fixChange(i); }); });
+  // Optional review-basis pools: only normalize when present, so old specs keep their exact tab set.
+  EXT_POOLS.forEach((k) => {
+    if (spec[k] === undefined) return;
+    if (!Array.isArray(spec[k])) spec[k] = [];
+    spec[k].forEach((o) => { if (o && typeof o === 'object') fixId(o, k.slice(0, 2) + '-'); });
+  });
   return spec;
 }
 
@@ -121,6 +138,22 @@ function normalize(spec) {
 function pageById(id) { return S.spec.pages.find((p) => p.id === id); }
 function flowById(id) { return S.spec.flows.find((f) => f.id === id); }
 function curPage() { return pageById(ui.page) || S.spec.pages[0]; }
+function extList(pool) { return Array.isArray(S.spec[pool]) ? S.spec[pool] : []; }
+function extTitle(pool, item) {
+  if (!item) return '';
+  if (pool === 'intent') return short(item.q || item.question || item.id, 42);
+  if (pool === 'boundary') return short(item.area || item.id, 42);
+  if (pool === 'behaviors') return short((item.id ? item.id + ' · ' : '') + (item.title || item.action || item.id), 48);
+  if (pool === 'acceptance') return short(item.id + ' · ' + (item.entry || item.action || ''), 48);
+  return short(item.id, 36);
+}
+function findExt(id) {
+  for (const pool of EXT_POOLS) {
+    const item = extList(pool).find((x) => x && String(x.id) === String(id));
+    if (item) return { pool: pool, item: item };
+  }
+  return null;
+}
 function entries(p) { const out = []; const walk = (n, par, list) => { out.push({ n: n, par: par, list: list }); (n.children || []).forEach((c) => walk(c, n, n.children)); }; walk(p.root, null, null); p.overlays.forEach((o) => walk(o, null, p.overlays)); return out; }
 function findNode(p, id) { return entries(p).find((e) => e.n.id === id) || null; }
 function contains(a, b) { return a === b || (a.children || []).some((c) => contains(c, b)); }
@@ -140,7 +173,7 @@ function pageStatus(p) { return p.change !== 'unchanged' ? p.change : (nodeChang
 function flowStatus(f) { return f.change !== 'unchanged' ? f.change : (f.steps.some((s) => s.change !== 'unchanged') ? 'modified' : 'unchanged'); }
 function modStatus(m) { return m.change !== 'unchanged' ? m.change : (m.items.some((s) => s.change !== 'unchanged') ? 'modified' : 'unchanged'); }
 
-function allIds() { const s = new Set(); S.spec.pages.forEach((p) => { s.add(p.id); entries(p).forEach((e) => s.add(e.n.id)); }); S.spec.flows.forEach((f) => { s.add(f.id); f.steps.forEach((x) => s.add(x.id)); }); S.spec.backend.forEach((m) => { s.add(m.id); m.items.forEach((x) => s.add(x.id)); }); return s; }
+function allIds() { const s = new Set(); S.spec.pages.forEach((p) => { s.add(p.id); entries(p).forEach((e) => s.add(e.n.id)); }); S.spec.flows.forEach((f) => { s.add(f.id); f.steps.forEach((x) => s.add(x.id)); }); S.spec.backend.forEach((m) => { s.add(m.id); m.items.forEach((x) => s.add(x.id)); }); EXT_POOLS.forEach((k) => extList(k).forEach((x) => { if (x && x.id != null) s.add(String(x.id)); })); return s; }
 function newId() { const ids = allIds(); let id; do { S.seq = (S.seq || 0) + 1; id = 'u' + S.seq; } while (ids.has(id)); return id; }
 
 /* Record a field edit while keeping the merged-tree semantics: the first edit of an existing
@@ -236,6 +269,7 @@ function fmtVal(field, v) {
 
 // ------------------------------------------------------------------ mutations (each returns an op record, null, or false)
 function mutate(fn) {
+  if (REVIEW.snapshot) return false;
   const snap = JSON.stringify(S);
   let op;
   try { op = fn(); } catch (err) { S = JSON.parse(snap); console.error(err); toast('操作失败：' + err.message, true); return false; }
@@ -450,6 +484,7 @@ function whereOf(t) {
   if (t.kind === 'becol') { const tid = String(t.id).split('.')[0]; const colName = String(t.id).slice(tid.length + 1); const f = findBe(tid); return (f ? '数据库 › 「' + (f.item ? (f.item.table || f.item.name) : f.m.name) + '」' : '') + ' › 列「' + colName + '」 #' + t.id; }
   if (t.kind === 'be') { const f = findBe(t.id); if (!f) return '后端 #' + t.id; return (S.spec.datachanges && S.spec.datachanges.some((m) => m.id === t.id) ? '数据库' : S.spec.middleware && S.spec.middleware.some((m) => m.id === t.id) ? '中间件' : '后端') + ' › ' + sideT + ' › 模块「' + f.m.name + '」' + (f.item ? ' › 「' + (f.item.table || f.item.name) + '」' : '') + ' #' + t.id; }
   if (t.kind === 'archify') { const sf = (S.spec.sysflows || []).find((x) => x.id === t.page); return '系统流程「' + (sf ? sf.name : t.page) + '」› ' + (t.id && t.id !== 'whole' ? '「' + t.id.slice(0, 60) + '」' : '整图'); }
+  if (t.kind === 'ext') { const f = findExt(t.id); return f ? '方案依据 › ' + EXT_LABEL[f.pool] + ' › ' + extTitle(f.pool, f.item) + ' #' + t.id : '方案依据 #' + t.id; }
   return '整体';
 }
 function commentCount(kind, id, side) { return S.comments.filter((c) => c.target.kind === kind && c.target.id === id && (c.target.side || '') === (side || '')).length; }
@@ -464,6 +499,7 @@ function validateSel() {
     else if (s.kind === 'step') { const f = flowById(s.flow); ok = !!(f && f.steps.some((x) => x.id === s.id)); }
     else if (s.kind === 'be') ok = !!findBe(s.id);
     else if (s.kind === 'archify') ok = (S.spec.sysflows || []).length > 0;
+    else if (s.kind === 'ext') ok = !!findExt(s.id);
     if (!ok) ui.sel = null;
   }
   if (!pageById(ui.page) && S.spec.pages[0]) ui.page = S.spec.pages[0].id;
@@ -639,6 +675,7 @@ function renderWF(n, p, o) {
 // ------------------------------------------------------------------ app shell
 function render() {
   computeUnits();
+  if (EXT_POOLS.includes(ui.tab) && !extList(ui.tab).length) ui.tab = 'canvas';
   if (ui.unit && !UNIT_BY.has(ui.unit)) ui.unit = null;
   const app = document.getElementById('app');
   const keepScroll = {};
@@ -664,22 +701,82 @@ function render() {
   if (canvas) { if (ui.cam) applyCam(); else requestAnimationFrame(() => fitCam(false, true)); requestAnimationFrame(drawLinks); }
   if (fkey) { const el = document.querySelector('[data-f="' + fkey + '"]'); if (el) el.focus(); }
 }
+function viewVersion(number) {
+  if (liveSession && number === liveSession.base.version) {
+    BASE = liveSession.base;
+    S = liveSession.state;
+    undoStack = liveSession.undo;
+    redoStack = liveSession.redo;
+    Object.assign(ui, liveSession.ui);
+    Object.assign(REVIEW, liveSession.review);
+    document.title = liveSession.title;
+    liveSession = null;
+  } else {
+    const snapshot = SNAPSHOTS[number];
+    if (!snapshot) return;
+    if (!liveSession) liveSession = { base: BASE, state: S, undo: undoStack, redo: redoStack, ui: { ...ui }, review: { ...REVIEW }, title: document.title };
+    BASE = snapshot.spec;
+    BASE.version = number;
+    REVIEW.baseHash = snapshot.baseHash;
+    REVIEW.snapshot = true;
+    S = freshState();
+    undoStack = [];
+    redoStack = [];
+    Object.assign(ui, { mode: 'view', sel: null, unit: null, play: null, cam: null, overlayOpen: null, toast: null, confirmReset: false });
+    if (!['canvas', 'flows', 'backend', ...EXT_POOLS].includes(ui.tab)) ui.tab = 'canvas';
+    document.title = S.spec.title + ' · 历史快照 v' + number;
+  }
+  validateSel();
+  render();
+}
+function showVersions() {
+  const areas = { ...EXT_LABEL, pages: '界面', flows: '流程', backend: '后端', sysflows: '系统流程', datachanges: '数据库', middleware: '中间件', questions: '待确认问题', changes: '变更要点', title: '标题', summary: '概述', stage: '阶段', route: '技能组合' };
+  const fields = { ...FIELD_LABEL, root: '页面结构', overlays: '浮层', htmlAfter: '改动后界面', htmlBefore: '改动前界面', htmlCss: '样式', steps: '步骤', change: '变更内容', keep: '保留项', avoid: '不改范围', verify: '核对方式', chosen: '已选方案', result: '结果', expected: '预期', status: '验证状态', evidence: '证据', action: '操作', exception: '异常', counterexample: '反例', from: '原状态', decision: '规则确认', ui: '界面反馈', refs: '关联规则', tags: '标签', impact: '影响', precondition: '前置条件', q: '问题', options: '候选项' };
+  const dialog = h('dialog', { class: 'versions', 'aria-labelledby': 'versions-title', onclose: () => dialog.remove(), onkeydown: event => event.stopPropagation() });
+  const changeRow = change => {
+    const { key, action, id } = change;
+    const item = id != null && Array.isArray(S.spec[key]) && S.spec[key].find(entry => entry.id === id);
+    const kind = EXT_POOLS.includes(key) ? 'ext' : ({ pages: 'page', flows: 'flow', backend: 'be', datachanges: 'be', middleware: 'be', sysflows: 'archify' })[key];
+    const label = item && (item.area || item.name || item.title || item.q || item.entry);
+    const detail = (change.fields || []).map(field => fields[field] || field).join('、');
+    return h('li', null, h('div', null, h('b', null, action + ' · ' + (areas[key] || key)),
+      id != null ? h('code', null, ' ' + id) : null, label ? '  ' + short(label, 38) : null,
+      detail ? h('div', { class: 'muted' }, detail) : null),
+    item && kind && !ui.play ? btn('定位', () => { dialog.close(); jump({ kind, id, page: kind === 'archify' ? id : undefined, side: kind === 'ext' ? undefined : 'after' }); }, 'lnk', '查看本页对应条目') : null);
+  };
+  dialog.append(h('div', { class: 'versions-head' }, h('h2', { id: 'versions-title' }, '方案版本记录'), btn('关闭', () => dialog.close())),
+    h('p', null, (REVIEW.snapshot ? '历史快照' : '本页基于') + ' v' + BASE.version + ' · ' + REVIEW.baseHash.slice(0, 8) + '。本地编辑和批注在回写前不会生成新版本。'));
+  REVIEW.history.forEach(({ version, changes, sameAs, sources }) => {
+    const here = BASE.version === version;
+    const canView = SNAPSHOTS[version] || liveSession?.base.version === version;
+    const title = (changes ? 'v' + (version - 1) + ' → ' : '') + 'v' + version;
+    const summary = changes ? (changes.length ? changes.length + ' 项变动' : '内容未变') : (version === 1 ? '初版' : '缺少 v' + (version - 1) + ' 快照，无法比较');
+    const link = here ? h('span', null, '正在查看') : canView ? btn('查看 v' + version, event => { event.preventDefault(); dialog.close(); viewVersion(version); }, 'lnk') : '仅摘要';
+    const row = h('div', { class: 'versions-row' }, h('strong', null, title), link, summary,
+      sameAs && sameAs < version - 1 ? ' · 内容与 v' + sameAs + ' 一致' : null,
+      sources?.length ? h('small', null, '来自 ' + [...new Set(sources)].join('、')) : null);
+    dialog.append(changes?.length ? h('details', { open: here }, h('summary', null, row), h('ul', null, changes.map(changeRow))) : row);
+  });
+  document.body.append(dialog);
+  dialog.showModal();
+}
 function renderHeader() {
   const sp = S.spec;
   const fbCount = S.comments.length + S.ops.length;
   return h('header', { class: 'top' },
     h('h1', null, sp.title),
     h('span', { class: 'stage st-' + sp.stage }, STAGES[sp.stage]),
-    h('span', { class: 'ver' }, 'v' + sp.version),
+    btn((REVIEW.snapshot ? '历史快照' : '方案') + ' v' + BASE.version + ' · 版本记录', showVersions, 'ver', '查看各轮改动'),
     h('div', { class: 'acts-top' },
       h('button', { class: 'play-btn' + (ui.play ? ' on' : ''), onclick: () => (ui.play ? stopPlay() : startPlay()), title: '像 Figma 的演示模式一样点着试：弹窗、跳页、展开收起、切换状态' }, ui.play ? '■ 退出演示' : '▶ 演示'),
+      REVIEW.snapshot ? (liveSession ? btn('返回 v' + liveSession.base.version, () => viewVersion(liveSession.base.version), 'primary') : null) : [
       ui.play ? null : h('div', { class: 'seg' },
         h('button', { class: ui.mode === 'view' ? 'on' : null, onclick: () => setMode('view'), title: '浏览改动、点任意元素写批注' }, '查看 / 批注'),
         h('button', { class: ui.mode === 'edit' ? 'on' : null, onclick: () => setMode('edit'), title: '直接修改方案：拖动、增删、转为弹窗…' }, '编辑方案')),
       h('button', { disabled: !undoStack.length, onclick: undo, title: '撤销 (Ctrl+Z)' }, '↶ 撤销'),
       h('button', { disabled: !redoStack.length, onclick: redo, title: '重做 (Ctrl+Shift+Z)' }, '↷ 重做'),
       h('button', { class: 'primary', onclick: () => setTab('feedback') }, '反馈', fbCount ? h('span', { class: 'cnt' }, String(fbCount)) : null),
-      h('button', { class: 'lnk' + (ui.confirmReset ? ' danger' : ''), onclick: resetAll, title: '丢弃所有修改和批注，恢复 Agent 给出的原始方案' }, ui.confirmReset ? '再点一次确认重置' : '重置')));
+      h('button', { class: 'lnk' + (ui.confirmReset ? ' danger' : ''), onclick: resetAll, title: '丢弃所有修改和批注，恢复 Agent 给出的原始方案' }, ui.confirmReset ? '再点一次确认重置' : '重置')]));
 }
 function renderTabs() {
   const sp = S.spec;
@@ -689,28 +786,44 @@ function renderTabs() {
   const dbN = (sp.datachanges || []).length;
   const mwN = (sp.middleware || []).length;
   const tabs = [['canvas', '界面改动', String(UNITS.length)], ['flows', '流程变化', fc + '/' + sp.flows.length]];
+  EXT_POOLS.forEach((k) => { const n = extList(k).length; if (n) tabs.push([k, EXT_LABEL[k], String(n)]); });
   if (sfN) tabs.push(['sysflow', '系统流程', String(sfN)]);
   if (dbN) { let dbChg = 0; (S.spec.datachanges || []).forEach((m) => (m.items || []).forEach((i) => { if (i.change === 'added' || i.change === 'modified' || i.change === 'removed') dbChg++; })); tabs.push(['db', '数据库变更', dbChg + ' 表变更']); }
   if (mwN) tabs.push(['mw', '中间件变更', String(mwN)]);
-  tabs.push(['backend', '后端变化', bc + '/' + sp.backend.length], ['feedback', '反馈', String(S.comments.length + S.ops.length)]);
+  tabs.push(['backend', '后端变化', bc + '/' + sp.backend.length]);
+  if (!REVIEW.snapshot) tabs.push(['feedback', '反馈', String(S.comments.length + S.ops.length)]);
   return h('nav', { class: 'tabs' }, tabs.map((t) => h('button', { class: ui.tab === t[0] ? 'on' : null, onclick: () => setTab(t[0]) }, t[1], t[2] ? h('span', { class: 'n' }, t[2]) : null)));
 }
 function renderBanners() {
   const out = [];
+  if (REVIEW.snapshot) out.push(h('div', { class: 'banner' }, '只读历史快照 v' + BASE.version + '。' + (liveSession ? '返回 v' + liveSession.base.version + ' 可继续编辑和批注。' : '继续评审请打开当前 preview.html。')));
   if (!STORAGE_OK) out.push(h('div', { class: 'banner info' }, '当前预览环境不允许保存进度（例如在沙箱里预览），关闭或刷新后修改会丢失。改完请及时到「反馈」页复制反馈。'));
   if (S.spec.stage === 'prototype') out.push(h('div', { class: 'banner' }, '方案原型（结构线框），还没有写代码。线框只表达「有哪些模块、放在哪、怎么触发」，不代表最终视觉样式。'));
+  const rt = S.spec.route;
+  const sources = (S.spec.reviewSources || []).filter(entry => entry.version === BASE.version);
+  if (sources.length) out.push(h('div', { class: 'banner info source-links' }, h('b', null, '本版已合入'),
+    sources.map(source => h('span', null, source.skill + ' ', source.ids.map(id => findExt(id) ? btn(id, () => jump({ kind: 'ext', id }), 'lnk') : id)))));
+  if (rt && typeof rt === 'object' && (Array.isArray(rt.selected) || Array.isArray(rt.skipped))) {
+    const sel = (rt.selected || []).map((x) => x.skill || x.name).filter(Boolean);
+    const skip = (rt.skipped || []).map((x) => x.skill || x.name).filter(Boolean);
+    out.push(h('div', { class: 'banner info' },
+      h('b', null, '方案组合：'), sel.length ? sel.join(' → ') : '核心最小流程',
+      skip.length ? h('span', { class: 'muted' }, ' · 跳过 ' + skip.join('、')) : null,
+      rt.stage ? h('span', { class: 'muted' }, ' · ' + rt.stage) : null));
+  }
   return out;
 }
 function renderTab() {
+  if (EXT_POOLS.includes(ui.tab)) return renderExtTab(ui.tab);
   if (ui.tab === 'flows') return renderFlows();
   if (ui.tab === 'sysflow') return h('div', { class: 'cv-layout' }, renderSysFlows(), detailPanel());
   if (ui.tab === 'db') return renderDataChanges();
   if (ui.tab === 'mw') return renderMiddleware();
   if (ui.tab === 'backend') return renderBackend();
-  if (ui.tab === 'feedback') return renderFeedback();
+  if (ui.tab === 'feedback' && !REVIEW.snapshot) return renderFeedback();
   return renderCanvasTab();
 }
-function setTab(t) { ui.tab = t; save(); render(); }
+function setTab(t) { if (REVIEW.snapshot && t === 'feedback') return; if (EXT_POOLS.includes(t) && !extList(t).length) t = 'canvas'; ui.tab = t; save(); render(); }
 function setMode(m) { ui.mode = m; if (m === 'edit' && ui.tab === 'feedback') ui.tab = 'canvas'; save(); render(); }
 function resetAll() {
   // No confirm(): sandboxed previews block modal dialogs. Ask for a second click instead.
@@ -1483,7 +1596,7 @@ function playReplicaBody(p, side) {
   const replicaHtml = side === 'before' ? p.htmlBefore : p.htmlAfter;
   if (!replicaHtml) return null;
   const styleTag = p.htmlCss ? '<style>@scope(.replica-scope){' + p.htmlCss + '}</style>' : '';
-  return h('div', { class: 'pl-replica replica-scope', 'data-pl-page': p.id,
+  const el = h('div', { class: 'pl-replica replica-scope', 'data-pl-page': p.id,
     innerHTML: styleTag + replicaHtml,
     onclick: (ev) => {
       const t = ev.target;
@@ -1497,6 +1610,21 @@ function playReplicaBody(p, side) {
       if (nd) { if (runIA(p.id, nd.dataset.id)) return; }
       // 复刻标注锚点在演示模式下无操作
     } });
+  applyReplicaPlayState(el, p);
+  return el;
+}
+function applyReplicaPlayState(el, p) {
+  const P = ui.play; if (!P || !el || !p) return;
+  el.querySelectorAll('[data-kind="node"][data-id]').forEach((nodeEl) => {
+    const id = nodeEl.dataset.id;
+    const f = findNode(p, id);
+    if (!f) return;
+    const stateSet = P.vis[id] !== undefined;
+    const specHidden = !!f.n.hidden;
+    if (!stateSet && !specHidden) return;
+    const visible = stateSet ? P.vis[id] : !specHidden;
+    nodeEl.style.display = visible ? '' : 'none';
+  });
 }
 function renderPlay() {
   const P = ui.play; const p = pageById(P.page) || S.spec.pages[0];
@@ -1834,6 +1962,186 @@ function modBox(m, side) {
     cbadge('be', m.id, side));
 }
 
+// ------------------------------------------------------------------ optional review-basis tabs
+const EXT_INTRO = {
+  intent: '先压清“这次到底要交付什么”。待定项只阻塞它直接影响的部分；已确认项继续有效。',
+  boundary: '写清这次要变什么、哪些旧行为必须保留、哪些明确不碰，以及改完从哪个入口核对。',
+  behaviors: '每条规则使用 behavior-review 的 BR-* 编号；已有业务规则 ID 原样沿用。状态区分本轮已验证、计划验证和未验证。',
+  acceptance: '一条验收 = 环境 + 角色 + 真实入口 + 动作 + 可核对结果。计划验证和已经验证分开写。'
+};
+function extStatusOf(pool, item) {
+  const table = EXT_STATUS[pool];
+  if (!table || !item || !item.status) return null;
+  return table[item.status] || [String(item.status), 'open'];
+}
+function extStatusChip(pool, item) {
+  const s = extStatusOf(pool, item);
+  return s ? h('span', { class: 'ext-status s-' + s[1] }, s[0]) : null;
+}
+function extRow(label, value) {
+  if (isEmpty(value)) return null;
+  return h('div', { class: 'ext-row' }, h('span', { class: 'ext-k' }, label), h('div', { class: 'ext-v' }, String(value)));
+}
+function extOptionList(item) {
+  const opts = Array.isArray(item.options) ? item.options.slice() : [];
+  if (item.chosen && !opts.includes(item.chosen)) opts.push(item.chosen);
+  return opts;
+}
+const peerFields = {
+  behaviors: { decision: '规则确认', from: '原状态', ui: '界面反馈', note: '评审意见' },
+  acceptance: { refs: '关联规则', tags: '标签' }
+};
+function peerSummary(pool, item) {
+  return Object.entries(peerFields[pool] || {}).filter(([field]) => item[field]).map(([field, label]) => label + '：' + item[field]).join('；');
+}
+function extCard(pool, item) {
+  const head = h('div', { class: 'ext-head' },
+    h('span', { class: 'ext-num' }, String(item.id || '?')),
+    h('b', { class: 'ext-q' }, pool === 'behaviors' ? (item.title || '行为规则') : pool === 'acceptance' ? (item.entry || '验收场景') : pool === 'boundary' ? (item.area || '变更边界') : (item.q || '需求意图')),
+    extStatusChip(pool, item),
+    cbadge('ext', item.id));
+  const out = [head];
+  const sources = (S.spec.reviewSources || []).filter(source => source.ids.includes(item.id));
+  const lastVersion = sources.at(-1)?.version;
+  if (lastVersion) out.push(h('div', { class: 'hint' }, 'v' + lastVersion + ' 合入 · ' + [...new Set(sources.filter(source => source.version === lastVersion).map(source => source.skill))].join('、')));
+  for (const [field, label] of Object.entries(peerFields[pool] || {})) out.push(extRow(label, item[field]));
+  if (pool === 'intent') {
+    const opts = extOptionList(item);
+    if (opts.length) out.push(h('div', { class: 'ext-opts' }, opts.map((o) => {
+      const on = item.chosen === o;
+      if (ui.mode === 'edit') return h('button', { class: 'ext-opt' + (on ? ' on' : ''), onclick: (e) => { e.stopPropagation(); mutate(() => opExtSet(item.id, 'chosen', o)); } }, o);
+      return h('div', { class: 'ext-opt' + (on ? ' on' : '') }, o);
+    })));
+    out.push(extRow('依据', item.evidence), extRow('影响', item.impact), extRow('默认执行', item.default));
+  } else if (pool === 'boundary') {
+    out.push(extRow('要变', item.change), extRow('保留', item.keep), extRow('不碰', item.avoid), extRow('核对', item.verify));
+  } else if (pool === 'behaviors') {
+    out.push(extRow('前置', item.precondition), extRow('动作', item.action), extRow('结果', item.result), extRow('异常', item.exception), extRow('反例', item.counterexample), extRow('证据', item.evidence));
+    if (item.uiRef) {
+      const f = findNodeAnywhere(item.uiRef);
+      out.push(h('div', { class: 'ext-acts' }, f ? btn('↗ 在界面上定位', () => focusNode(f.p.id, f.e.n.id), 'lnk') : h('span', { class: 'hint' }, 'uiRef 未找到：' + item.uiRef)));
+    }
+  } else if (pool === 'acceptance') {
+    out.push(extRow('环境', item.environment), extRow('角色', item.role), extRow('入口', item.entry), extRow('动作', item.action), extRow('预期', item.expected), extRow('证据', item.evidence), extRow('备注', item.note));
+  }
+  return h('div', { class: 'ext-card', 'data-kind': 'ext', 'data-id': item.id }, out);
+}
+function renderExtTab(pool) {
+  const list = extList(pool);
+  return h('div', { class: 'ext' },
+    h('div', { class: 'ext-intro' }, h('b', null, EXT_LABEL[pool]), ' ', EXT_INTRO[pool] || ''),
+    list.map((item) => extCard(pool, item)),
+    ui.mode === 'edit' ? h('div', { class: 'ext-acts' }, h('button', { onclick: () => mutate(() => opExtAdd(pool)) }, '+ 添加一条' + EXT_LABEL[pool])) : null);
+}
+function extReadFields(pool, item) {
+  const out = [];
+  const add = (label, field) => { if (!isEmpty(item[field])) out.push(fld(label, h('div', { class: 'ext-v' }, String(item[field])))); };
+  for (const [field, label] of Object.entries(peerFields[pool] || {})) add(label, field);
+  if (pool === 'intent') { add('问题', 'q'); add('候选 / 已选', 'chosen'); add('默认执行', 'default'); add('依据', 'evidence'); add('影响', 'impact'); }
+  else if (pool === 'boundary') { add('范围', 'area'); add('要变', 'change'); add('保留', 'keep'); add('不碰', 'avoid'); add('核对', 'verify'); }
+  else if (pool === 'behaviors') { add('标题', 'title'); add('前置', 'precondition'); add('动作', 'action'); add('结果', 'result'); add('异常', 'exception'); add('反例', 'counterexample'); add('证据', 'evidence'); if (item.uiRef) out.push(fld('界面节点', h('code', null, '#' + item.uiRef))); }
+  else if (pool === 'acceptance') { add('环境', 'environment'); add('角色', 'role'); add('入口', 'entry'); add('动作', 'action'); add('预期', 'expected'); add('证据', 'evidence'); add('备注', 'note'); }
+  return out;
+}
+function extEditor(pool, item) {
+  const ed = (field) => (raw) => mutate(() => {
+    let val = raw;
+    if (field === 'options') val = String(raw || '').split('\n').map((s) => s.trim()).filter(Boolean);
+    return opExtSet(item.id, field, val);
+  });
+  const statusOpts = Object.keys(EXT_STATUS[pool] || {}).map((k) => [k, EXT_STATUS[pool][k][0]]);
+  const f = [];
+  if (pool === 'intent') {
+    f.push(fld('问题', inp('x-q', item.q, ed('q'), { multi: true })));
+    f.push(fld('候选项（每行一个）', inp('x-options', extOptionList(item).join('\n'), ed('options'), { multi: true })));
+    f.push(fld('已选', sel('x-chosen', item.chosen, extOptionList(item).map((o) => [o, o]), ed('chosen'))));
+    f.push(fld('默认执行', inp('x-default', item.default, ed('default'))));
+    f.push(fld('依据', inp('x-evidence', item.evidence, ed('evidence'), { multi: true })));
+    f.push(fld('影响', inp('x-impact', item.impact, ed('impact'), { multi: true })));
+  } else if (pool === 'boundary') {
+    f.push(fld('范围', inp('x-area', item.area, ed('area'))));
+    f.push(fld('要变', inp('x-change', item.change, ed('change'), { multi: true })));
+    f.push(fld('保留', inp('x-keep', item.keep, ed('keep'), { multi: true })));
+    f.push(fld('不碰', inp('x-avoid', item.avoid, ed('avoid'), { multi: true })));
+    f.push(fld('核对入口', inp('x-verify', item.verify, ed('verify'), { multi: true })));
+  } else if (pool === 'behaviors') {
+    f.push(fld('标题 / 规则名', inp('x-title', item.title, ed('title'))));
+    f.push(fld('前置状态', inp('x-precondition', item.precondition, ed('precondition'), { multi: true })));
+    f.push(fld('动作', inp('x-action', item.action, ed('action'), { multi: true })));
+    f.push(fld('可观察结果', inp('x-result', item.result, ed('result'), { multi: true })));
+    f.push(fld('异常 / 例外', inp('x-exception', item.exception, ed('exception'), { multi: true })));
+    f.push(fld('最容易犯错的反例', inp('x-counterexample', item.counterexample, ed('counterexample'), { multi: true })));
+    f.push(fld('证据', inp('x-evidence', item.evidence, ed('evidence'), { multi: true })));
+    f.push(fld('界面节点 uiRef', inp('x-uiref', item.uiRef, ed('uiRef'), { ph: '例如 wp-add' })));
+  } else if (pool === 'acceptance') {
+    f.push(fld('环境', inp('x-environment', item.environment, ed('environment'))));
+    f.push(fld('角色', inp('x-role', item.role, ed('role'))));
+    f.push(fld('真实入口', inp('x-entry', item.entry, ed('entry'))));
+    f.push(fld('动作', inp('x-action', item.action, ed('action'), { multi: true })));
+    f.push(fld('预期结果', inp('x-expected', item.expected, ed('expected'), { multi: true })));
+    f.push(fld('证据', inp('x-evidence', item.evidence, ed('evidence'), { multi: true })));
+    f.push(fld('备注 / 未验证原因', inp('x-note', item.note, ed('note'), { multi: true })));
+  }
+  for (const [field, label] of Object.entries(peerFields[pool] || {})) {
+    if (item[field] != null) f.push(fld(label, inp('x-' + field, item[field], ed(field))));
+  }
+  if (statusOpts.length) f.push(fld('状态', sel('x-status', item.status, statusOpts, ed('status'))));
+  f.push(h('div', { class: 'acts' }, btn('删除这条', () => mutate(() => opExtDelete(item.id)), 'danger')));
+  return h('div', { class: 'fields' }, f);
+}
+function inspExt(s) {
+  const f = findExt(s.id); if (!f) return null;
+  const out = [h('div', { class: 'ins-head' }, h('span', { class: 'ins-type' }, EXT_LABEL[f.pool]), h('b', null, extTitle(f.pool, f.item)), extStatusChip(f.pool, f.item))];
+  out.push(h('div', { class: 'ins-path' }, '方案依据', h('code', null, '#' + f.item.id)));
+  if (ui.mode === 'edit') out.push(extEditor(f.pool, f.item));
+  else out.push(...extReadFields(f.pool, f.item));
+  out.push(commentBox({ kind: 'ext', id: f.item.id }));
+  return out;
+}
+function extNewId(pool) {
+  const prefix = { intent: 'IT', boundary: 'BD', behaviors: 'BR', acceptance: 'AC' }[pool];
+  let max = 0;
+  extList(pool).forEach((x) => { const m = new RegExp('^' + prefix + '-(\\d+)$').exec(String((x && x.id) || '')); if (m) max = Math.max(max, Number(m[1])); });
+  const ids = allIds();
+  let n = max + 1, id;
+  do { id = prefix + '-' + String(n).padStart(2, '0'); n++; } while (ids.has(id));
+  return id;
+}
+function opExtSet(id, field, value) {
+  const f = findExt(id); if (!f) return false;
+  const old = f.item[field];
+  const val = isEmpty(value) ? undefined : value;
+  if (same(old, val)) return false;
+  if (val === undefined) delete f.item[field]; else f.item[field] = val;
+  if (['behaviors', 'acceptance'].includes(f.pool) && f.item.status === 'verified' && !['status', 'decision', 'note', 'tags', 'evidence'].includes(field)) {
+    f.item.status = 'planned';
+    delete f.item.evidence;
+  }
+  return { type: 'edit-ext', pool: f.pool, id: id, field: field, from: old == null ? null : old, to: val == null ? null : val, desc: EXT_LABEL[f.pool] + '「' + extTitle(f.pool, f.item) + '」的' + field + '已更新' };
+}
+function opExtAdd(pool) {
+  if (!EXT_POOLS.includes(pool)) return false;
+  const id = extNewId(pool);
+  const defaults = {
+    intent: { id: id, q: '新的意图问题', options: ['方案 A', '方案 B'], chosen: '方案 A', default: '先按方案 A 实现', status: 'open' },
+    boundary: { id: id, area: '新的变更范围', change: '', keep: '', avoid: '', verify: '' },
+    behaviors: { id: id, title: '新的行为规则', precondition: '', action: '', result: '', exception: '', counterexample: '', status: 'planned' },
+    acceptance: { id: id, environment: '', role: '', entry: '', action: '', expected: '', evidence: '', status: 'planned' }
+  };
+  const item = defaults[pool];
+  S.spec[pool].push(item);
+  ui.sel = { kind: 'ext', id: id };
+  return { type: 'add-ext', pool: pool, id: id, desc: EXT_LABEL[pool] + '：新增条目 ' + id };
+}
+function opExtDelete(id) {
+  const f = findExt(id); if (!f) return false;
+  const i = S.spec[f.pool].indexOf(f.item);
+  if (i < 0) return false;
+  S.spec[f.pool].splice(i, 1);
+  ui.sel = null;
+  return { type: 'delete-ext', pool: f.pool, id: id, desc: EXT_LABEL[f.pool] + '：删除条目 ' + id };
+}
+
 // ------------------------------------------------------------------ inspector
 function fld(label, input) { return h('label', { class: 'fld' }, h('span', null, label), input); }
 function inp(key, value, onCommit, opts) {
@@ -1864,11 +2172,13 @@ function renderInspector() {
   else if (s.kind === 'step') body = inspStep(s);
   else if (s.kind === 'becol') body = inspBeCol(s);
   else if (s.kind === 'be') body = inspBe(s);
+  else if (s.kind === 'ext') body = inspExt(s);
   if (!body) return null;
   return h('aside', { class: 'inspector', id: 'inspector' },
-    h('div', { class: 'ins-top' }, h('span', null, ui.mode === 'edit' ? '修改 / 批注' : '批注'), h('button', { class: 'lnk', onclick: () => { ui.sel = null; render(); } }, '关闭 ✕')), body);
+    h('div', { class: 'ins-top' }, h('span', null, REVIEW.snapshot ? '历史详情' : ui.mode === 'edit' ? '修改 / 批注' : '批注'), h('button', { class: 'lnk', onclick: () => { ui.sel = null; render(); } }, '关闭 ✕')), body);
 }
 function commentBox(target) {
+  if (REVIEW.snapshot) return null;
   const list = S.comments.filter((c) => sameTarget(c.target, target));
   const cat = h('select', { 'data-f': 'c-cat' }, CATS.map((c) => h('option', { value: c }, c)));
   const sev = h('select', { 'data-f': 'c-sev' }, SEVS.map((c) => h('option', { value: c }, c)));
@@ -2054,6 +2364,7 @@ function jump(t) {
     const pool = [['backend', S.spec.backend], ['db', S.spec.datachanges], ['mw', S.spec.middleware]].find(([, arr]) => Array.isArray(arr) && arr.some((m) => m.id === lookup || (m.items || []).some((i) => i.id === lookup)));
     ui.tab = pool ? pool[0] : 'backend';
   } else if (t.kind === 'archify') { ui.tab = 'sysflow'; ui.page = null; }
+  else if (t.kind === 'ext') { const f = findExt(t.id); ui.tab = f ? f.pool : 'intent'; }
   ui.sel = Object.assign({}, t);
   validateSel(); save(); render(); scrollToSel();
 }
@@ -2072,12 +2383,12 @@ function renderFeedback() {
         : h('div', { class: 'muted' }, '还没有批注。在「页面 / 流程 / 后端」里点任意元素即可添加。')),
     h('div', { class: 'card' }, h('h3', null, '你对方案做的修改（' + S.ops.length + '）'),
       S.ops.length ? h('ol', { class: 'ops' }, S.ops.map((o) => h('li', null, o.desc))) : h('div', { class: 'muted' }, '还没有修改。切到顶部「编辑方案」可以直接拖动、增删组件。')),
-    h('div', { class: 'card' }, h('h3', null, '把反馈交给 Agent'),
+    h('div', { class: 'card' }, h('h3', null, '把反馈交给 Agent · 基于方案 v' + BASE.version + ' · ' + REVIEW.baseHash.slice(0, 8)),
       h('div', { class: 'hint', style: 'margin-bottom:8px' }, '点「复制反馈」，粘贴到和 Agent 的对话里发送即可。如果浏览器不允许自动复制，会自动选中下面的全部文字，按 Ctrl+C / ⌘C 复制。'),
       h('div', { class: 'export-acts' },
         h('button', { class: 'primary', onclick: copyFeedback }, '复制反馈'),
         h('button', { class: 'ok' + (S.approved ? ' on' : ''), onclick: () => mutate(() => { S.approved = !S.approved; return null; }), title: '没有意见或意见不影响方向时勾选，Agent 会开始实现' }, S.approved ? '✓ 已确认方案' : '确认方案，可以开始做'),
-        h('button', { onclick: () => download('feedback.md', buildMarkdown(ui.includeSpec), 'text/markdown'), title: '部分预览环境（沙箱）不允许下载' }, '下载 .md')),
+        h('button', { onclick: () => download(feedbackName(), buildMarkdown(ui.includeSpec), 'text/markdown'), title: feedbackName() }, '下载 .md')),
       h('label', { class: 'hint', style: 'display:flex;gap:6px;align-items:center;margin-bottom:8px' }, h('input', { type: 'checkbox', checked: ui.includeSpec, style: 'width:auto', onchange: (e) => { ui.includeSpec = e.target.checked; render(); } }), '另外附带完整方案 JSON（备用：一般不需要；Agent 说补丁应用不上时再勾选）'),
       h('textarea', { class: 'md', id: 'smyw-out', 'data-f': 'smyw-out', readonly: true, value: md, onfocus: (e) => e.target.select() })));
 }
@@ -2085,24 +2396,31 @@ function answersList() {
   return S.spec.questions.map((q, i) => { const qq = typeof q === 'string' ? { q: q } : q; const key = qq.id || String(i); const ua = S.answers[key] || ''; const ans = ua || (qq.agentAnswer ? '【Agent 判定·未否决】' + qq.agentAnswer + (qq.agentReason ? '（依据: ' + qq.agentReason + '）' : '') : ''); return { id: key, question: qq.q || qq.question || '', answer: ans }; }).filter((a) => a.answer);
 }
 function stripSpec(sp) {
-  const strip = (o) => {
-    if (Array.isArray(o)) { o.forEach(strip); return; }
+  const strip = (o, pool) => {
+    if (Array.isArray(o)) { o.forEach((x) => strip(x, pool)); return; }
     if (!o || typeof o !== 'object') return;
-    Object.keys(o).forEach((k) => { if (k.charAt(0) === '_' || (k === 'change' && o[k] === 'unchanged')) delete o[k]; else strip(o[k]); });
+    Object.keys(o).forEach((k) => {
+      // boundary.change is business free text, not the UI change enum; never strip it as "unchanged".
+      const keepBoundaryText = pool === 'boundary' && k === 'change';
+      if (k.charAt(0) === '_' || (k === 'change' && o[k] === 'unchanged' && !keepBoundaryText)) delete o[k];
+      else strip(o[k], EXT_POOLS.includes(k) ? k : (k === 'root' || k === 'children' ? pool : undefined));
+    });
   };
-  strip(sp);
+  strip(sp, undefined);
   return sp;
 }
 function cleanSpec() {
   const sp = stripSpec(clone(S.spec));
   sp.basedOnVersion = BASE.version;
+  sp.basedOnHash = REVIEW.baseHash;
   return sp;
 }
+function feedbackName() { return 'feedback-v' + BASE.version + '-' + REVIEW.baseHash.slice(0, 8) + '.md'; }
 /* ---- node-level patch (smyw-patch@1): what the user changed, relative to the spec the agent wrote.
  * Every id-bearing object (page, node, flow, step, backend module / item) is addressed by id.
  * ops: del {id} · move {id,parent,key} · add {parent,key,node} · set {id,set,unset} · order {parent,key,ids} · top {set,unset}
  * parent "#spec" = the spec itself; key = pages | flows | backend | root | overlays | children | steps | items. */
-const PATCH_SKIP_TOP = new Set(['pages', 'flows', 'backend', 'version', 'basedOnVersion']);
+const PATCH_SKIP_TOP = new Set(['pages', 'flows', 'backend', 'version', 'basedOnVersion'].concat(EXT_POOLS));
 function flatSpec(sp) {
   const nodes = new Map(), lists = new Map();
   const put = (o, kind, parent, key) => {
@@ -2117,7 +2435,7 @@ function flatSpec(sp) {
     else if (kind === 'flow') kids('steps', o.steps, 'step');
     else if (kind === 'mod') kids('items', o.items, 'item');
   };
-  [['pages', 'page'], ['flows', 'flow'], ['backend', 'mod']].forEach((x) => { const list = sp[x[0]] || []; lists.set('#spec ' + x[0], list.map((o) => String(o.id))); list.forEach((o) => put(o, x[1], '#spec', x[0])); });
+  [['pages', 'page'], ['flows', 'flow'], ['backend', 'mod'], ['intent', 'ext'], ['boundary', 'ext'], ['behaviors', 'ext'], ['acceptance', 'ext']].forEach((x) => { const list = sp[x[0]] || []; lists.set('#spec ' + x[0], list.map((o) => String(o.id))); list.forEach((o) => put(o, x[1], '#spec', x[0])); });
   const top = {}; Object.keys(sp).forEach((k) => { if (!PATCH_SKIP_TOP.has(k)) top[k] = sp[k]; });
   return { nodes: nodes, lists: lists, top: top };
 }
@@ -2143,7 +2461,7 @@ function specPatch() {
   B.lists.forEach((ids, k) => { const parent = k.split(' ')[0]; if (isNew(parent)) return; if (!same(A.lists.get(k) || null, ids)) ops.push({ op: 'order', parent: parent, key: k.split(' ')[1], ids: ids }); });
   const t = fieldDiff(A.top, B.top);
   if (t) { const op = { op: 'top', set: t.set }; if (t.unset.length) op.unset = t.unset; ops.push(op); }
-  return { format: 'jdr-patch@1', base: BASE.version, ops: ops };
+  return { format: 'jdr-patch@1', base: BASE.version, baseHash: REVIEW.baseHash, ops: ops };
 }
 function exportJSON() {
   return { format: 'smyw-feedback@1', title: S.spec.title, baseVersion: BASE.version, stage: S.spec.stage, exportedAt: new Date().toISOString(), approved: !!S.approved, global: S.global, answers: answersList(), comments: S.comments, ops: S.ops, patch: specPatch(), revisedSpec: cleanSpec() };
@@ -2163,6 +2481,23 @@ function buildMarkdown(withSpec) {
   }
   const ans = answersList();
   if (ans.length) { L.push('## 对 Agent 问题的回答'); ans.forEach((a) => L.push('- **' + a.question + '**　' + a.answer.replace(/\n/g, '\n  '))); L.push(''); }
+  const extSections = [];
+  const pushExt = (pool, title, lineOf) => {
+    const list = extList(pool);
+    if (!list.length) return;
+    extSections.push('### ' + title);
+    list.forEach((it) => {
+      const extra = peerSummary(pool, it);
+      extSections.push('- ' + lineOf(it) + (extra ? '；' + extra : ''));
+    });
+    extSections.push('');
+  };
+  const statusTag = (pool, it) => { const s = extStatusOf(pool, it); return s ? '[' + s[0] + '] ' : ''; };
+  pushExt('intent', '需求意图', (it) => '**' + it.id + '** ' + statusTag('intent', it) + (it.q || '') + (it.chosen ? '　→ 已选：' + it.chosen : '') + (it.evidence ? '；依据：' + it.evidence : '') + (it.impact ? '；影响：' + it.impact : ''));
+  pushExt('boundary', '变更边界', (it) => '**' + it.id + '** ' + (it.area || '') + (it.change ? '；要变：' + it.change : '') + (it.keep ? '；保留：' + it.keep : '') + (it.avoid ? '；不碰：' + it.avoid : '') + (it.verify ? '；核对：' + it.verify : ''));
+  pushExt('behaviors', '行为规则', (it) => '**' + it.id + '** ' + statusTag('behaviors', it) + (it.title ? it.title + '；' : '') + (it.precondition ? '前置：' + it.precondition + '；' : '') + (it.action ? '动作：' + it.action + '；' : '') + (it.result ? '结果：' + it.result : '') + (it.exception ? '；异常：' + it.exception : '') + (it.counterexample ? '；反例：' + it.counterexample : '') + (it.evidence ? '；证据：' + it.evidence : ''));
+  pushExt('acceptance', '验收预演', (it) => '**' + it.id + '** ' + statusTag('acceptance', it) + [it.environment, it.role, it.entry].filter(Boolean).join(' · ') + (it.action ? ' → ' + it.action : '') + (it.expected ? ' → ' + it.expected : '') + (it.evidence ? '；证据：' + it.evidence : '') + (it.note ? '；备注：' + it.note : ''));
+  if (extSections.length) L.push('## 方案依据（意图 / 边界 / 行为 / 验收）', '', ...extSections);
   if (S.comments.length) {
     L.push('## 批注');
     S.comments.slice().sort((a, b) => SEVS.indexOf(a.severity) - SEVS.indexOf(b.severity)).forEach((c, i) => L.push((i + 1) + '. **[' + c.severity + '][' + c.category + ']** ' + c.where + '\n   ' + c.text.replace(/\n/g, '\n   ')));
@@ -2171,10 +2506,11 @@ function buildMarkdown(withSpec) {
   if (S.ops.length) { L.push('## 用户直接对方案做的修改（按操作顺序）'); S.ops.forEach((o, i) => L.push((i + 1) + '. ' + o.desc)); L.push(''); }
   if (!S.comments.length && !S.ops.length && !g.tags.length && !g.text && !ans.length && !S.approved) L.push('（暂无反馈）', '');
   L.push('## 给 Agent 的处理说明',
-    patch.ops.length ? '- 把这份反馈原样保存为 .agents/jdr/<dir>/feedback-v' + BASE.version + '.md，运行 node <skill>/scripts/apply-feedback.mjs <这份 md> <spec.json>：它把末尾的 jdr-patch（用户对 v' + BASE.version + ' 的结构修改，已重新标注 added/removed/modified、movedFrom/movedTo）应用到 spec.json，version + 1。不要凭上面的操作描述手工重放。' : '- 用户没有改方案结构：直接在现有 spec 上落实批注，version + 1。',
+    '- 原样保存为 ' + feedbackName() + '，同名反馈另存。用 node <skill>/scripts/apply-feedback.mjs <这份 md> <spec.json> 校验基线。' +
+      (patch.ops.length ? '脚本自动备份并升一版，在该版落实其余意见，不要重复升版。' : '若要落实批注修改方案，执行时加 --next。仅确认或回答问题无需升版。'),
     '- 「必须改」全部落实；「建议」尽量采纳，不采纳要说明理由；「疑问」先回答再动手。',
     '- 线框只表达结构和交互，不代表视觉样式；样式/风格类意见在实现时按项目现有设计规范落实。', '');
-  if (patch.ops.length) L.push('<details><summary>jdr-patch（相对 v' + BASE.version + ' 的结构修改，' + patch.ops.length + ' 条）</summary>', '', FENCE + 'json', JSON.stringify(patch), FENCE, '', '</details>', '');
+  L.push('<details><summary>jdr-patch（基于 v' + BASE.version + ' · ' + REVIEW.baseHash.slice(0, 8) + '，结构修改 ' + patch.ops.length + ' 条）</summary>', '', FENCE + 'json', JSON.stringify(patch), FENCE, '', '</details>', '');
   if (withSpec) L.push('<details><summary>revisedSpec（备用：修改后的完整方案 JSON）</summary>', '', FENCE + 'json', JSON.stringify(cleanSpec()), FENCE, '', '</details>', '');
   return L.join('\n');
 }

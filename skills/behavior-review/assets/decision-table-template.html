@@ -1,0 +1,968 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>行为评审决策表</title>
+<style>
+  :root{
+    --bg:#f5f6f8; --card:#fff; --line:#e3e6ea; --text:#1f2329; --muted:#646a73;
+    --brand:#2f6fed; --brand-weak:#eaf1ff; --ok:#12805c; --ok-bg:#e6f6ef;
+    --warn:#a86400; --warn-bg:#fff4e0; --unk:#8a3ffc; --unk-bg:#f3ebff;
+    --danger:#c0392b; --edited:#fff8e6;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font:14px/1.6 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif}
+  header{display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start;justify-content:space-between;padding:20px 24px 12px}
+  h1{font-size:20px;margin:0 0 4px}
+  h2{font-size:15px;margin:0}
+  .meta{color:var(--muted);font-size:12px}
+  .actions{display:flex;flex-wrap:wrap;gap:8px}
+  button{font:inherit;border:1px solid var(--line);background:#fff;color:var(--text);border-radius:8px;padding:7px 12px;cursor:pointer}
+  button:hover{border-color:var(--brand);color:var(--brand)}
+  button.primary{background:var(--brand);border-color:var(--brand);color:#fff}
+  button.primary:hover{filter:brightness(.95);color:#fff}
+  button.ghost{background:transparent}
+  button.danger{color:var(--danger)}
+  main{padding:0 24px 48px;display:grid;gap:16px}
+  .panel{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+  .panel-head{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:12px}
+  .filters{display:flex;flex-wrap:wrap;gap:12px;align-items:center;color:var(--muted);font-size:13px}
+  select,input[type=text]{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:7px;background:#fff;color:var(--text)}
+  .table-wrap{overflow:auto;max-height:62vh;border:1px solid var(--line);border-radius:10px}
+  table{border-collapse:separate;border-spacing:0;width:100%;min-width:1080px}
+  th,td{padding:9px 10px;border-bottom:1px solid var(--line);border-right:1px solid var(--line);vertical-align:top;text-align:left}
+  th:last-child,td:last-child{border-right:0}
+  tr:last-child td{border-bottom:0}
+  th{position:sticky;top:0;background:#fafbfc;font-weight:600;font-size:12px;color:var(--muted);white-space:nowrap;z-index:1}
+  td[contenteditable]{min-width:130px;outline:none}
+  td[contenteditable]:focus{background:var(--brand-weak);box-shadow:inset 0 0 0 2px var(--brand)}
+  td.edited{background:var(--edited)}
+  td.id{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-weight:600;white-space:nowrap}
+  td.ops{white-space:nowrap}
+  .badge{display:inline-block;padding:1px 8px;border-radius:999px;font-size:12px;white-space:nowrap}
+  .st-ok{background:var(--ok-bg);color:var(--ok)}
+  .st-todo{background:var(--warn-bg);color:var(--warn)}
+  .st-unk{background:var(--unk-bg);color:var(--unk)}
+  .tag{display:inline-block;padding:0 6px;border:1px solid var(--line);border-radius:5px;font-size:11px;color:var(--muted)}
+  .sim-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 16px;margin-bottom:12px}
+  .sim-grid label{display:grid;gap:4px;font-size:12px;color:var(--muted)}
+  .sim-grid label input,.sim-grid label select{width:100%}
+  .sim-actions{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+  .sim-result{border:1px dashed var(--line);border-radius:10px;padding:12px;min-height:56px;background:#fcfcfd}
+  .sim-result .match{margin-top:8px;padding-top:8px;border-top:1px dashed var(--line)}
+  .sim-result .kv{display:grid;grid-template-columns:110px 1fr;gap:6px;font-size:13px}
+  .sim-result .kv b{color:var(--muted);font-weight:500}
+  .sim-log{margin:10px 0 0;padding-left:20px;color:var(--muted);font-size:12px}
+  .scenario{border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px}
+  .scenario h3{font-size:14px;margin:0 0 6px}
+  .scenario ol{margin:6px 0 0;padding-left:20px}
+  .scenario li{margin:4px 0}
+  .scenario .step-rule{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--brand)}
+  .hint{color:var(--muted);font-size:12px}
+  dialog{border:0;border-radius:14px;padding:18px;max-width:min(920px,92vw);box-shadow:0 18px 50px rgba(0,0,0,.22)}
+  dialog::backdrop{background:rgba(15,20,30,.42)}
+  dialog h3{margin:0 0 6px;font-size:15px}
+  textarea{width:100%;height:46vh;font:12px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;border:1px solid var(--line);border-radius:8px;padding:10px;resize:vertical}
+  .dialog-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:10px}
+  #toast{position:fixed;left:50%;bottom:26px;transform:translateX(-50%);background:#1f2329;color:#fff;padding:8px 16px;border-radius:999px;font-size:13px;opacity:0;pointer-events:none;transition:opacity .2s}
+  #toast.on{opacity:.94}
+  .usage{margin:0 24px;padding:10px 14px;border:1px solid var(--line);border-radius:10px;background:#fbfcfe;color:var(--muted);font-size:12px}
+  .usage b{color:var(--text)}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1 id="doc-title">行为评审决策表</h1>
+    <div class="meta" id="doc-meta"></div>
+  </div>
+  <div class="actions">
+    <span class="meta" id="edit-count" style="align-self:center">编辑 0 处</span>
+    <button id="btn-add-rule">+ 新增规则</button>
+    <button id="btn-export-md">导出 Markdown</button>
+    <button id="btn-export-json" class="primary">导出 JSON</button>
+  </div>
+</header>
+
+<p class="usage"><b>用法：</b>直接点击单元格修改规则与批注 → 用「确认状态」标记已确认/待确认/未知待定 → 在「模拟推演」里选状态与事件验证闭合（含未知状态）→ 导出 Markdown 或 JSON 贴回对话。刷新页面会丢弃未导出的编辑。</p>
+
+<main>
+  <section class="panel">
+    <div class="panel-head">
+      <h2>规则决策表</h2>
+      <div class="filters">
+        <label>确认状态
+          <select id="filter-status">
+            <option value="all">全部</option>
+            <option value="已确认">已确认</option>
+            <option value="待确认">待确认</option>
+            <option value="未知待定">未知待定</option>
+          </select>
+        </label>
+        <label><input type="checkbox" id="filter-unknown"> 仅看未知/兜底规则</label>
+        <span id="rule-count"></span>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table id="rules-table">
+        <thead>
+          <tr>
+            <th>规则ID</th>
+            <th>当前状态</th>
+            <th>触发动作/事件</th>
+            <th>前置条件/角色</th>
+            <th>系统动作与目标状态</th>
+            <th>界面反馈与可用控件</th>
+            <th>异常/未知兜底</th>
+            <th>UI锚点</th>
+            <th>确认状态</th>
+            <th>批注</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody id="rules-body"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><h2>模拟推演</h2><span class="hint">选状态与事件，按当前决策表实时匹配规则；输入未知状态/事件码可验证兜底是否闭合。</span></div>
+    <div class="sim-grid">
+      <label>当前状态
+        <select id="sim-state"></select>
+      </label>
+      <label>触发动作/事件
+        <select id="sim-trigger"></select>
+      </label>
+      <label>自定义状态（覆盖左侧，可填未知枚举）
+        <input type="text" id="sim-state-custom" placeholder="如 escalated_audit">
+      </label>
+      <label>自定义事件（覆盖左侧，可填未知事件码）
+        <input type="text" id="sim-trigger-custom" placeholder="如 EXT_HOLD_99">
+      </label>
+    </div>
+    <div class="sim-actions">
+      <button id="btn-sim" class="primary">推演</button>
+      <button id="btn-sim-reset" class="ghost">清空推演记录</button>
+      <span class="hint">同条件命中多条规则时全部列出，需自行确认优先级。</span>
+    </div>
+    <div id="sim-result" class="sim-result" aria-live="polite">尚未推演。</div>
+    <ol id="sim-log" class="sim-log"></ol>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><h2>模拟场景</h2><span class="hint">点「载入推演」把该步送进上方推演器核对。</span></div>
+    <div id="scenarios"></div>
+  </section>
+
+  <section class="panel">
+    <div class="panel-head"><h2>可复用验收例</h2><span class="hint">规则确认后可直接转成测试用例或联调清单，单元格可编辑。</span></div>
+    <div class="table-wrap">
+      <table id="acceptance-table">
+        <thead>
+          <tr>
+            <th>验收ID</th>
+            <th>关联规则/场景</th>
+            <th>前置条件 (Given)</th>
+            <th>操作步骤 (When)</th>
+            <th>预期结果 (Then)</th>
+            <th>可复用标记</th>
+          </tr>
+        </thead>
+        <tbody id="acceptance-body"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<dialog id="export-dialog">
+  <h3 id="export-title">导出</h3>
+  <p class="hint">复制下方内容贴回对话，或下载文件后作为评审归档。</p>
+  <textarea id="export-text" readonly></textarea>
+  <div class="dialog-actions">
+    <button id="btn-copy">复制全文</button>
+    <button id="btn-download" class="primary">下载文件</button>
+    <button id="btn-close-dialog" class="ghost">关闭</button>
+  </div>
+</dialog>
+
+<div id="toast" role="status"></div>
+
+<script type="application/json" id="br-data">
+{
+  "title": "审批单状态与规则评审",
+  "version": 1,
+  "entity": "审批单",
+  "states": ["draft", "pending_review", "approved", "rejected", "withdrawn"],
+  "rules": [
+    {
+      "id": "BR-01",
+      "from": "draft",
+      "trigger": "提交审批",
+      "guard": "申请人；必填字段完整",
+      "action": "→ pending_review；创建审批流",
+      "ui": "主按钮禁用「审批中」；显示「撤回」按钮",
+      "fallback": "重复提交按幂等键去重，见 BR-05",
+      "uiRef": "page:order-detail#btn-submit",
+      "status": "已确认",
+      "note": ""
+    },
+    {
+      "id": "BR-02",
+      "from": "pending_review",
+      "trigger": "驳回",
+      "guard": "审批人；必填驳回原因",
+      "action": "→ rejected；记录驳回原因与时间",
+      "ui": "顶部驳回原因横幅；开放「编辑并重新提交」",
+      "fallback": "原因为空时阻断提交并高亮输入框",
+      "uiRef": "overlay:reject-reason",
+      "status": "已确认",
+      "note": ""
+    },
+    {
+      "id": "BR-03",
+      "from": "rejected",
+      "trigger": "重新提交",
+      "guard": "申请人；修改后必填完整",
+      "action": "→ pending_review；保留驳回历史",
+      "ui": "关闭横幅；主按钮回到禁用「审批中」",
+      "fallback": "仍有必填缺失时阻断并定位首个错误字段",
+      "uiRef": "page:order-detail#btn-resubmit",
+      "status": "已确认",
+      "note": ""
+    },
+    {
+      "id": "BR-04",
+      "from": "pending_review",
+      "trigger": "撤回",
+      "guard": "申请人；服务端状态仍为 pending_review",
+      "action": "→ withdrawn；终止审批流",
+      "ui": "二次确认弹窗；成功后回到草稿态按钮组",
+      "fallback": "服务端状态已变更则返回 409，刷新最新状态并提示（见 SC-02）",
+      "uiRef": "overlay:confirm-withdraw",
+      "status": "待确认",
+      "note": "需业务确认：撤回后是否允许再次提交同一条单据"
+    },
+    {
+      "id": "BR-05",
+      "from": "draft",
+      "trigger": "提交审批",
+      "guard": "弱网或快速双击同一「提交审批」",
+      "action": "按幂等键去重，只生成一条审批流",
+      "ui": "点击后立即禁用按钮，防止连点",
+      "fallback": "幂等冲突返回首次结果，不向用户报错",
+      "uiRef": "page:order-detail#btn-submit",
+      "status": "已确认",
+      "note": ""
+    },
+    {
+      "id": "BR-06",
+      "from": "approved",
+      "trigger": "撤回",
+      "guard": "申请人；单据已审批通过",
+      "action": "不执行撤回；保持 approved",
+      "ui": "隐藏「撤回」；仅保留查看与打印",
+      "fallback": "旧页面点击返回 409 并提示「单据已被审批通过，无法撤回」",
+      "uiRef": "overlay:confirm-withdraw",
+      "status": "已确认",
+      "note": ""
+    },
+    {
+      "id": "BR-UNK-01",
+      "from": "UNKNOWN",
+      "trigger": "*",
+      "guard": "前端收到不在已知字典内的状态枚举",
+      "action": "不推进状态；保留原始值供排查",
+      "ui": "中性徽章「状态更新中（原始值：…）」；写操作全部禁用；保留只读/刷新/日志",
+      "fallback": "上报脱敏埋点；禁止默认归为 draft 或可编辑态",
+      "uiRef": "page:order-detail#status-badge",
+      "status": "未知待定",
+      "note": "待确认：是否需要「联系管理员」直连入口"
+    },
+    {
+      "id": "BR-UNK-02",
+      "from": "*",
+      "trigger": "未知外部事件码",
+      "guard": "回调携带未登记的事件码",
+      "action": "不推进主状态机；落库原始报文并告警",
+      "ui": "无界面变化；仅监控告警",
+      "fallback": "有限次重试后进入死信队列，禁止静默丢弃或无限重试",
+      "uiRef": "sysflow:callback-ingress",
+      "status": "待确认",
+      "note": ""
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "SC-01",
+      "name": "主链路：提交 → 驳回 → 修改后重新提交",
+      "kind": "主链路",
+      "pre": "角色 applicant；单据 DOC-1001 初始 draft；必填完整",
+      "steps": [
+        { "from": "draft", "trigger": "提交审批", "rule": "BR-01", "expect": "pending_review；主按钮禁用，显示「撤回」" },
+        { "from": "pending_review", "trigger": "驳回", "rule": "BR-02", "expect": "rejected；展示驳回原因横幅，开放重新提交" },
+        { "from": "rejected", "trigger": "重新提交", "rule": "BR-03", "expect": "回到 pending_review；驳回原因留在历史记录" }
+      ]
+    },
+    {
+      "id": "SC-02",
+      "name": "并发/非法迁移：审批已通过后仍点「撤回」",
+      "kind": "边界异常",
+      "pre": "页面缓存旧状态 pending_review；服务端实际已为 approved",
+      "steps": [
+        { "from": "pending_review", "trigger": "撤回", "rule": "BR-04", "expect": "接口 409 不改库；提示「单据已被审批通过，无法撤回」" },
+        { "from": "approved", "trigger": "撤回", "rule": "BR-06", "expect": "保持 approved；「撤回」按钮隐藏，界面与真实状态对齐" }
+      ]
+    },
+    {
+      "id": "SC-03",
+      "name": "未知状态兜底：灰度新增 escalated_audit",
+      "kind": "未知兜底",
+      "pre": "详情接口返回 status=escalated_audit，不在前端已知字典",
+      "steps": [
+        { "from": "escalated_audit", "trigger": "提交审批", "rule": "BR-UNK-01", "expect": "中性徽章 + 安全提示；写操作全部禁用；不误判为 draft" },
+        { "from": "escalated_audit", "trigger": "撤回", "rule": "BR-UNK-01", "expect": "按钮禁用不可点；仅保留只读、刷新与日志查看" }
+      ]
+    }
+  ],
+  "acceptance": [
+    {
+      "id": "AC-01",
+      "refs": "BR-01 / SC-01",
+      "given": "申请人打开状态 draft 且必填完整的单据",
+      "when": "点击「提交审批」",
+      "then": "状态持久化为 pending_review；主按钮禁用并出现「撤回」；刷新后保持一致",
+      "tags": "UI手测 E2E回归"
+    },
+    {
+      "id": "AC-02",
+      "refs": "BR-06 / SC-02",
+      "given": "页面显示 pending_review，服务端已先变为 approved",
+      "when": "申请人点击旧页面上的「撤回」",
+      "then": "后端拒绝非法迁移且不改库；前端提示冲突并拉取最新状态 approved，隐藏「撤回」",
+      "tags": "接口联调 E2E回归"
+    },
+    {
+      "id": "AC-03",
+      "refs": "BR-05",
+      "given": "同一 draft 单据在弱网下连续快速双击「提交审批」",
+      "when": "500ms 内触发两次提交请求",
+      "then": "前端防连点且后端按幂等键去重，只生成一条审批流，不产生重复任务",
+      "tags": "接口联调 E2E回归"
+    },
+    {
+      "id": "AC-UNK-01",
+      "refs": "BR-UNK-01 / SC-03",
+      "given": "Mock 详情接口返回未知状态 escalated_audit",
+      "when": "打开详情页并尝试触发操作",
+      "then": "页面不报错；展示中性未知徽章与安全提示；写操作禁用；只读信息与日志可查看",
+      "tags": "Mock故障注入 UI手测 E2E回归"
+    },
+    {
+      "id": "AC-UNK-02",
+      "refs": "BR-UNK-02",
+      "given": "异步回调收到未登记事件码 EXT_HOLD_99",
+      "when": "投递模拟回调报文到回调入口",
+      "then": "不推进主状态机；记录原始报文与告警；有限重试后进入死信，不静默丢弃",
+      "tags": "接口联调 Mock故障注入"
+    }
+  ]
+}
+</script>
+
+<script>
+(function () {
+  "use strict";
+
+  var BASE = JSON.parse(document.getElementById("br-data").textContent);
+  var state = {
+    data: JSON.parse(JSON.stringify(BASE)),
+    base: JSON.parse(JSON.stringify(BASE)),
+    edits: new Map(),
+    simLog: [],
+    exportCurrent: null
+  };
+
+  var RULE_FIELDS = [
+    { key: "from", label: "当前状态" },
+    { key: "trigger", label: "触发动作/事件" },
+    { key: "guard", label: "前置条件/角色" },
+    { key: "action", label: "系统动作与目标状态" },
+    { key: "ui", label: "界面反馈与可用控件" },
+    { key: "fallback", label: "异常/未知兜底" },
+    { key: "uiRef", label: "UI锚点" }
+  ];
+  var ACCEPT_FIELDS = ["refs", "given", "when", "then", "tags"];
+  var STATUS_LIST = ["已确认", "待确认", "未知待定"];
+
+  function $(selector, root) { return (root || document).querySelector(selector); }
+  function text(value) { return value === null || value === undefined ? "" : String(value); }
+  function clone(value) { return JSON.parse(JSON.stringify(value)); }
+  function el(tag, className, content) {
+    var node = document.createElement(tag);
+    if (className) node.className = className;
+    if (content !== undefined) node.textContent = text(content);
+    return node;
+  }
+  function toast(message) {
+    var node = $("#toast");
+    node.textContent = message;
+    node.classList.add("on");
+    clearTimeout(toast._timer);
+    toast._timer = setTimeout(function () { node.classList.remove("on"); }, 2200);
+  }
+  function statusClass(status) {
+    return status === "已确认" ? "st-ok" : status === "未知待定" ? "st-unk" : "st-todo";
+  }
+  function isUnknownRule(rule) {
+    return rule.from === "UNKNOWN" || /^BR-UNK/.test(rule.id) || /未知/.test(text(rule.trigger));
+  }
+  function baseRule(id) {
+    for (var i = 0; i < state.base.rules.length; i++) {
+      if (state.base.rules[i].id === id) return state.base.rules[i];
+    }
+    return null;
+  }
+  function baseAcceptance(id) {
+    for (var i = 0; i < state.base.acceptance.length; i++) {
+      if (state.base.acceptance[i].id === id) return state.base.acceptance[i];
+    }
+    return null;
+  }
+
+  function recordEdit(collection, id, field, from, to) {
+    var key = collection + "::" + id + "::" + field;
+    if (text(from) === text(to)) {
+      state.edits.delete(key);
+    } else {
+      state.edits.set(key, {
+        collection: collection,
+        id: id,
+        field: field,
+        from: text(from),
+        to: text(to),
+        at: new Date().toISOString()
+      });
+    }
+    refreshEditCount();
+  }
+
+  function refreshEditCount() {
+    $("#edit-count").textContent = "编辑 " + state.edits.size + " 处";
+  }
+
+  function markCell(cell, edited) {
+    cell.classList.toggle("edited", edited);
+  }
+
+  function applyCellValue(collection, id, field, value) {
+    var list = collection === "rules" ? state.data.rules : state.data.acceptance;
+    for (var i = 0; i < list.length; i++) {
+      if (list[i].id === id) {
+        list[i][field] = value;
+        return;
+      }
+    }
+  }
+
+  function editableCell(collection, id, field, value, baseValue) {
+    var cell = el("td");
+    cell.contentEditable = "true";
+    cell.spellcheck = false;
+    cell.dataset.ref = id;
+    cell.dataset.field = field;
+    cell.dataset.base = text(baseValue);
+    cell.textContent = text(value);
+    if (text(value) !== text(baseValue)) markCell(cell, true);
+    cell.addEventListener("input", function () {
+      var current = cell.textContent.replace(/\u00a0/g, " ").trim();
+      recordEdit(collection, id, field, cell.dataset.base, current);
+      applyCellValue(collection, id, field, current);
+      markCell(cell, current !== cell.dataset.base);
+    });
+    cell.addEventListener("paste", function (event) {
+      event.preventDefault();
+      var plain = (event.clipboardData || window.clipboardData).getData("text");
+      document.execCommand("insertText", false, plain);
+    });
+    return cell;
+  }
+
+  function renderHeader() {
+    $("#doc-title").textContent = state.data.title;
+    var counts = countByStatus();
+    $("#doc-meta").textContent = "实体：" + text(state.data.entity) + " · 方案 v" + text(state.data.version) +
+      " · 规则 " + state.data.rules.length + " 条 · 已确认 " + counts["已确认"] +
+      " / 待确认 " + counts["待确认"] + " / 未知待定 " + counts["未知待定"];
+  }
+
+  function countByStatus() {
+    var counts = { "已确认": 0, "待确认": 0, "未知待定": 0 };
+    state.data.rules.forEach(function (rule) {
+      if (counts[rule.status] === undefined) counts[rule.status] = 0;
+      counts[rule.status] += 1;
+    });
+    return counts;
+  }
+
+  function statusCell(rule) {
+    var cell = el("td");
+    var select = document.createElement("select");
+    STATUS_LIST.forEach(function (status) {
+      var option = document.createElement("option");
+      option.value = status;
+      option.textContent = status;
+      select.appendChild(option);
+    });
+    select.value = rule.status;
+    select.setAttribute("aria-label", rule.id + " 确认状态");
+    select.addEventListener("change", function () {
+      var original = baseRule(rule.id);
+      recordEdit("rules", rule.id, "status", original ? original.status : "(新增)", select.value);
+      rule.status = select.value;
+      renderHeader();
+      renderRules();
+      renderSimOptions();
+    });
+    cell.appendChild(select);
+    return cell;
+  }
+
+  function ruleRow(rule) {
+    var row = document.createElement("tr");
+    row.dataset.ruleId = rule.id;
+
+    var idCell = el("td", "id", rule.id);
+    row.appendChild(idCell);
+
+    RULE_FIELDS.forEach(function (field) {
+      var original = baseRule(rule.id);
+      row.appendChild(editableCell("rules", rule.id, field.key, rule[field.key], original ? original[field.key] : ""));
+    });
+
+    row.appendChild(statusCell(rule));
+    var original = baseRule(rule.id);
+    row.appendChild(editableCell("rules", rule.id, "note", rule.note, original ? original.note : ""));
+
+    var ops = el("td", "ops");
+    var del = el("button", "danger", "删除");
+    del.addEventListener("click", function () {
+      var index = state.data.rules.indexOf(rule);
+      if (index < 0) return;
+      var existed = Boolean(baseRule(rule.id));
+      state.data.rules.splice(index, 1);
+      Array.from(state.edits.keys()).forEach(function (key) {
+        if (key.indexOf("rules::" + rule.id + "::") === 0) state.edits.delete(key);
+      });
+      if (existed) recordEdit("rules", rule.id, "(整行)", "已删除", "");
+      else refreshEditCount();
+      renderHeader();
+      renderRules();
+      renderSimOptions();
+      toast("已删除规则 " + rule.id + "，导出反馈会记录该变更");
+    });
+    ops.appendChild(del);
+    row.appendChild(ops);
+    return row;
+  }
+
+  function renderRules() {
+    var tbody = $("#rules-body");
+    tbody.textContent = "";
+    var filter = $("#filter-status").value;
+    var onlyUnknown = $("#filter-unknown").checked;
+    var visible = 0;
+    state.data.rules.forEach(function (rule) {
+      if (filter !== "all" && rule.status !== filter) return;
+      if (onlyUnknown && !isUnknownRule(rule)) return;
+      visible += 1;
+      tbody.appendChild(ruleRow(rule));
+    });
+    $("#rule-count").textContent = "显示 " + visible + " / " + state.data.rules.length + " 条";
+  }
+
+  function renderSimOptions() {
+    var stateSelect = $("#sim-state");
+    var triggerSelect = $("#sim-trigger");
+    var previousState = stateSelect.value;
+    var previousTrigger = triggerSelect.value;
+    stateSelect.textContent = "";
+    triggerSelect.textContent = "";
+
+    var states = state.data.states.slice();
+    if (states.indexOf("UNKNOWN") < 0) states.push("UNKNOWN");
+    states.forEach(function (name) {
+      var option = document.createElement("option");
+      option.value = name;
+      option.textContent = name;
+      stateSelect.appendChild(option);
+    });
+
+    var triggers = [];
+    state.data.rules.forEach(function (rule) {
+      if (triggers.indexOf(rule.trigger) < 0) triggers.push(rule.trigger);
+    });
+    triggers.forEach(function (name) {
+      var option = document.createElement("option");
+      option.value = name;
+      option.textContent = name;
+      triggerSelect.appendChild(option);
+    });
+
+    if (states.indexOf(previousState) >= 0) stateSelect.value = previousState;
+    if (triggers.indexOf(previousTrigger) >= 0) triggerSelect.value = previousTrigger;
+  }
+
+  function renderScenarios() {
+    var wrap = $("#scenarios");
+    wrap.textContent = "";
+    state.data.scenarios.forEach(function (scenario) {
+      var card = el("div", "scenario");
+      card.dataset.scenarioId = scenario.id;
+      var heading = el("h3", "", scenario.id + " · " + scenario.name);
+      card.appendChild(heading);
+      card.appendChild(el("div", "hint", "类型：" + text(scenario.kind) + " · 前置：" + text(scenario.pre)));
+      var list = document.createElement("ol");
+      scenario.steps.forEach(function (step) {
+        var item = document.createElement("li");
+        item.appendChild(el("span", "step-rule", step.from + " —「" + step.trigger + "」→ 命中 " + step.rule));
+        item.appendChild(document.createTextNode("：" + text(step.expect)));
+        var load = el("button", "ghost", "载入推演");
+        load.style.marginLeft = "8px";
+        load.addEventListener("click", function () {
+          loadStepIntoSim(step);
+        });
+        item.appendChild(load);
+        list.appendChild(item);
+      });
+      card.appendChild(list);
+      wrap.appendChild(card);
+    });
+  }
+
+  function renderAcceptance() {
+    var tbody = $("#acceptance-body");
+    tbody.textContent = "";
+    state.data.acceptance.forEach(function (item) {
+      var row = document.createElement("tr");
+      row.dataset.acceptId = item.id;
+      row.appendChild(el("td", "id", item.id));
+      var original = baseAcceptance(item.id);
+      ACCEPT_FIELDS.forEach(function (field) {
+        row.appendChild(editableCell("acceptance", item.id, field, item[field], original ? original[field] : ""));
+      });
+      tbody.appendChild(row);
+    });
+  }
+
+  function stateMatches(from, value, knownState) {
+    if (from === "*") return true;
+    if (from === value) return true;
+    if (!knownState && from === "UNKNOWN") return true;
+    return false;
+  }
+
+  function triggerMatches(trigger, value) {
+    return trigger === "*" || trigger === value;
+  }
+
+  function loadStepIntoSim(step) {
+    $("#sim-state-custom").value = state.data.states.indexOf(step.from) >= 0 ? "" : step.from;
+    $("#sim-trigger-custom").value = "";
+    var stateSelect = $("#sim-state");
+    var triggerSelect = $("#sim-trigger");
+    var hasState = Array.prototype.some.call(stateSelect.options, function (option) { return option.value === step.from; });
+    var hasTrigger = Array.prototype.some.call(triggerSelect.options, function (option) { return option.value === step.trigger; });
+    if (hasState) stateSelect.value = step.from;
+    if (hasTrigger) triggerSelect.value = step.trigger;
+    if (!hasState) $("#sim-state-custom").value = step.from;
+    runSim();
+    document.querySelector(".panel:nth-of-type(2)").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  function runSim() {
+    var stateValue = $("#sim-state-custom").value.trim() || $("#sim-state").value;
+    var triggerValue = $("#sim-trigger-custom").value.trim() || $("#sim-trigger").value;
+    if (!stateValue || !triggerValue) {
+      toast("请选择或输入状态与触发事件");
+      return;
+    }
+    var knownState = state.data.states.indexOf(stateValue) >= 0;
+    var matches = state.data.rules.filter(function (rule) {
+      return stateMatches(rule.from, stateValue, knownState) && triggerMatches(rule.trigger, triggerValue);
+    });
+
+    var box = $("#sim-result");
+    box.textContent = "";
+    var title = el("div");
+    var stateBadge = el("span", "badge " + (knownState ? "st-ok" : "st-unk"), knownState ? stateValue : stateValue + "（未知状态）");
+    title.appendChild(stateBadge);
+    title.appendChild(document.createTextNode(" —「" + triggerValue + "」"));
+    box.appendChild(title);
+
+    if (!matches.length) {
+      var fallbacks = state.data.rules.filter(isUnknownRule);
+      var miss = el("div", "match");
+      miss.appendChild(el("strong", "", "未命中具体规则。"));
+      if (fallbacks.length) {
+        miss.appendChild(document.createTextNode("按兜底规则处理（仍需确认是否适用于本场景）："));
+        fallbacks.forEach(function (rule) {
+          miss.appendChild(el("div", "hint", rule.id + " · " + text(rule.action) + " · 界面：" + text(rule.ui)));
+        });
+      } else {
+        miss.appendChild(document.createTextNode("当前决策表也未定义未知/兜底规则，请补充 BR-UNK-* 后再进入开发。"));
+      }
+      box.appendChild(miss);
+      appendSimLog(stateValue, triggerValue, "未命中 → " + (fallbacks.length ? "兜底 " + fallbacks[0].id : "无兜底"));
+      return;
+    }
+
+    matches.forEach(function (rule) {
+      var block = el("div", "match");
+      var head = el("div");
+      head.appendChild(el("span", "badge " + statusClass(rule.status), rule.status));
+      head.appendChild(document.createTextNode(" " + rule.id + " · 前置：" + text(rule.guard)));
+      block.appendChild(head);
+      var grid = el("div", "kv");
+      [["系统动作", rule.action], ["界面反馈", rule.ui], ["兜底", rule.fallback], ["UI锚点", rule.uiRef]].forEach(function (pair) {
+        var key = el("b", "", pair[0]);
+        var value = el("span", "", pair[1]);
+        grid.appendChild(key);
+        grid.appendChild(value);
+      });
+      block.appendChild(grid);
+      if (rule.status !== "已确认") {
+        block.appendChild(el("div", "hint", "⚠ 该规则尚未确认，推演结果仅供对齐，不能作为实现依据。"));
+      }
+      box.appendChild(block);
+    });
+    if (matches.length > 1) {
+      box.appendChild(el("div", "hint", "同条件命中 " + matches.length + " 条规则，请确认优先级与适用边界。"));
+    }
+    appendSimLog(stateValue, triggerValue, matches.map(function (rule) { return rule.id; }).join(" + "));
+  }
+
+  function appendSimLog(stateValue, triggerValue, ruleLabel) {
+    state.simLog.push({ state: stateValue, trigger: triggerValue, rule: ruleLabel });
+    renderSimLog();
+  }
+
+  function renderSimLog() {
+    var list = $("#sim-log");
+    list.textContent = "";
+    state.simLog.forEach(function (entry, index) {
+      list.appendChild(el("li", "", (index + 1) + ". " + entry.state + " —「" + entry.trigger + "」→ " + entry.rule));
+    });
+  }
+
+  function addRule() {
+    var max = 0;
+    state.data.rules.forEach(function (rule) {
+      var match = /^BR-(\d+)$/.exec(rule.id);
+      if (match) max = Math.max(max, Number(match[1]));
+    });
+    var id = "BR-" + String(max + 1).padStart(2, "0");
+    var rule = { id: id, from: "", trigger: "", guard: "", action: "", ui: "", fallback: "", uiRef: "", status: "待确认", note: "" };
+    state.data.rules.push(rule);
+    recordEdit("rules", id, "(整行)", "(新增)", "新增规则");
+    renderHeader();
+    renderRules();
+    renderSimOptions();
+    var row = $('#rules-body tr[data-rule-id="' + id + '"]');
+    if (row) {
+      var first = row.querySelector("td[contenteditable]");
+      if (first) first.focus();
+      row.scrollIntoView({ block: "center" });
+    }
+    toast("已新增 " + id + "，请补充状态、事件与兜底");
+  }
+
+  function mdEscape(value) {
+    return text(value).replace(/\|/g, "\\|").replace(/\r?\n/g, "<br>");
+  }
+  function pad(value) {
+    return String(value).padStart(2, "0");
+  }
+  function timeStamp() {
+    var now = new Date();
+    return now.getFullYear() + "-" + pad(now.getMonth() + 1) + "-" + pad(now.getDate()) + " " +
+      pad(now.getHours()) + ":" + pad(now.getMinutes());
+  }
+
+  function buildMarkdown() {
+    var counts = countByStatus();
+    var pending = state.data.rules.filter(function (rule) { return rule.status !== "已确认"; });
+    var lines = [];
+    lines.push("# 行为评审反馈：" + state.data.title);
+    lines.push("> 基于 v" + state.data.version + " · 导出于 " + timeStamp() + " · 规则 " + state.data.rules.length +
+      " 条 · 已确认 " + counts["已确认"] + " / 待确认 " + counts["待确认"] +
+      " / 未知待定 " + counts["未知待定"] + " · 本次编辑 " + state.edits.size + " 处");
+    lines.push("");
+    lines.push("## 需要收敛的规则");
+    if (!pending.length) {
+      lines.push("- 无，全部规则已确认。");
+    } else {
+      pending.forEach(function (rule) {
+        lines.push("- **" + rule.id + "**（" + rule.status + "）" + mdEscape(rule.from) + " —「" +
+          mdEscape(rule.trigger) + "」→ " + mdEscape(text(rule.action).replace(/^→\s*/, "")) +
+          (rule.note ? "｜批注：" + mdEscape(rule.note) : ""));
+      });
+    }
+    lines.push("");
+    lines.push("## 规则决策表");
+    lines.push("| 规则ID | 当前状态 | 触发动作/事件 | 前置条件/角色 | 系统动作与目标状态 | 界面反馈与可用控件 | 异常/未知兜底 | UI锚点 | 确认状态 | 批注 |");
+    lines.push("|---|---|---|---|---|---|---|---|---|---|");
+    state.data.rules.forEach(function (rule) {
+      var cells = [rule.id, rule.from, rule.trigger, rule.guard, rule.action, rule.ui, rule.fallback, rule.uiRef, rule.status, rule.note];
+      lines.push("| " + cells.map(mdEscape).join(" | ") + " |");
+    });
+    lines.push("");
+    lines.push("## 模拟场景");
+    state.data.scenarios.forEach(function (scenario) {
+      lines.push("### " + scenario.id + " · " + scenario.name);
+      lines.push("- 类型：" + mdEscape(scenario.kind) + "；前置：" + mdEscape(scenario.pre));
+      scenario.steps.forEach(function (step, index) {
+        lines.push((index + 1) + ". " + mdEscape(step.from) + " —「" + mdEscape(step.trigger) + "」→ 命中 " +
+          mdEscape(step.rule) + "：" + mdEscape(step.expect));
+      });
+      lines.push("");
+    });
+    lines.push("## 可复用验收例");
+    lines.push("| 验收ID | 关联规则/场景 | 前置条件 (Given) | 操作步骤 (When) | 预期结果 (Then) | 可复用标记 |");
+    lines.push("|---|---|---|---|---|---|");
+    state.data.acceptance.forEach(function (item) {
+      lines.push("| " + [item.id, item.refs, item.given, item.when, item.then, item.tags].map(mdEscape).join(" | ") + " |");
+    });
+    lines.push("");
+    if (state.simLog.length) {
+      lines.push("## 模拟推演记录");
+      state.simLog.forEach(function (entry, index) {
+        lines.push((index + 1) + ". " + mdEscape(entry.state) + " —「" + mdEscape(entry.trigger) + "」→ " + mdEscape(entry.rule));
+      });
+      lines.push("");
+    }
+    lines.push("## 本次编辑（相对初始版本，共 " + state.edits.size + " 处）");
+    if (!state.edits.size) {
+      lines.push("- 无。");
+    } else {
+      Array.from(state.edits.values()).forEach(function (edit) {
+        lines.push("- " + (edit.collection === "rules" ? "规则 " : "验收例 ") + edit.id + " / " + edit.field +
+          "：「" + mdEscape(edit.from) + "」→「" + mdEscape(edit.to) + "」");
+      });
+    }
+    lines.push("");
+    lines.push("## 批注");
+    var notes = state.data.rules.filter(function (rule) { return text(rule.note).trim(); });
+    if (!notes.length) {
+      lines.push("- 无。");
+    } else {
+      notes.forEach(function (rule) { lines.push("- " + rule.id + "：" + mdEscape(rule.note)); });
+    }
+    lines.push("");
+    lines.push("```json");
+    lines.push(JSON.stringify({
+      format: "behavior-review@1",
+      base: state.base.version,
+      baseHash: state.base.baseHash,
+      title: state.data.title,
+      edits: Array.from(state.edits.values())
+    }, null, 2));
+    lines.push("```");
+    return lines.join("\n");
+  }
+
+  function buildJson() {
+    return JSON.stringify({
+      format: "behavior-review@1",
+      base: state.base.version,
+      baseHash: state.base.baseHash,
+      exportedAt: new Date().toISOString(),
+      title: state.data.title,
+      data: state.data,
+      edits: Array.from(state.edits.values()),
+      simLog: state.simLog
+    }, null, 2);
+  }
+
+  function openExport(kind) {
+    var isMd = kind === "md";
+    var content = isMd ? buildMarkdown() : buildJson();
+    state.exportCurrent = {
+      content: content,
+      filename: "behavior-review-v" + state.data.version + (isMd ? ".md" : ".json"),
+      mime: isMd ? "text/markdown;charset=utf-8" : "application/json;charset=utf-8"
+    };
+    $("#export-title").textContent = isMd ? "导出 Markdown 反馈" : "导出 JSON 快照";
+    $("#export-text").value = content;
+    var dialog = $("#export-dialog");
+    if (typeof dialog.showModal === "function") {
+      if (!dialog.open) dialog.showModal();
+    } else {
+      dialog.setAttribute("open", "");
+    }
+  }
+
+  function downloadCurrent() {
+    if (!state.exportCurrent) return;
+    var blob = new Blob([state.exportCurrent.content], { type: state.exportCurrent.mime });
+    var url = URL.createObjectURL(blob);
+    var link = document.createElement("a");
+    link.href = url;
+    link.download = state.exportCurrent.filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(function () { URL.revokeObjectURL(url); }, 1500);
+    toast("已下载 " + state.exportCurrent.filename);
+  }
+
+  function copyCurrent() {
+    var area = $("#export-text");
+    area.focus();
+    area.select();
+    var ok = false;
+    try { ok = document.execCommand("copy"); } catch (error) { ok = false; }
+    if (!ok && navigator.clipboard) {
+      navigator.clipboard.writeText(area.value).then(function () { toast("已复制全文"); });
+      return;
+    }
+    toast(ok ? "已复制全文" : "复制失败，请手动全选复制");
+  }
+
+  // Events
+  $("#filter-status").addEventListener("change", renderRules);
+  $("#filter-unknown").addEventListener("change", renderRules);
+  $("#btn-add-rule").addEventListener("click", addRule);
+  $("#btn-sim").addEventListener("click", runSim);
+  $("#btn-sim-reset").addEventListener("click", function () {
+    state.simLog = [];
+    renderSimLog();
+    $("#sim-result").textContent = "尚未推演。";
+  });
+  $("#btn-export-md").addEventListener("click", function () { openExport("md"); });
+  $("#btn-export-json").addEventListener("click", function () { openExport("json"); });
+  $("#btn-copy").addEventListener("click", copyCurrent);
+  $("#btn-download").addEventListener("click", downloadCurrent);
+  $("#btn-close-dialog").addEventListener("click", function () {
+    var dialog = $("#export-dialog");
+    if (typeof dialog.close === "function") dialog.close();
+    else dialog.removeAttribute("open");
+  });
+  $("#export-dialog").addEventListener("click", function (event) {
+    if (event.target === event.currentTarget) {
+      if (typeof event.currentTarget.close === "function") event.currentTarget.close();
+      else event.currentTarget.removeAttribute("open");
+    }
+  });
+
+  renderHeader();
+  renderSimOptions();
+  renderRules();
+  renderScenarios();
+  renderAcceptance();
+})();
+</script>
+</body>
+</html>

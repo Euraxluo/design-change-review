@@ -59,7 +59,13 @@
 5. ~~数据库盘点半自动化~~ ✅ `extract-gorm.mjs`（Go GORM → columns JSON；其他栈按贡献接入）
 6. ~~演示模式 overlay 复刻化~~ ✅ 节点 `htmlOverlay` 字段，演示以真实 UI 渲染浮层
 
-### v1.3+
+### v1.8（2026-12-14）
+10. 主入口与五个配套技能在同一仓库维护，按阶段选择需要的技能。
+11. ~~四类可选依据~~ ✅ 需求意图 / 变更边界 / 行为规则（`BR-*` + `uiRef`）/ 验收预演；有内容才出现 tab，旧 spec 兼容
+12. ~~依据回写~~ ✅ 四类条目进入 jdr-patch；边界 `change` 按自由文本处理
+13. 方案版本与结果合并，支持项目总览、只读历史、版本恢复、配套技能按编号回写及冲突提示。
+
+### 后续候选
 7. 主题/品牌定制（团队 logo、配色 token 注入）
 8. 多方案 A/B 视图（同一变更两套方案并排确认）
 9. 英文文档 + i18n（产出物 UI 双语）
@@ -67,12 +73,12 @@
 ## 五、资产布局标准
 
 - **Skill 本体**：`<project>/.agents/skills/design-change-review/`（.agents 是跨工具标准目录，资产跟项目仓库走）
-- **评审产物**：`<project>/.agents/jdr/<日期>-<名称>/`（spec.json / preview.html / feedback-v*.md / evidence）
+- **评审产物**：`<project>/.agents/jdr/<日期>-<名称>/`（当前 spec.json / preview.html，历史 spec-vN.json，反馈 feedback-v*.md，配套结果 inbox/，截图 evidence/）
 - Skill 也可装到用户级 `~/.agents/skills/`（多项目复用）；项目内副本优先，保证团队开箱一致
 
 ## 六、维护纪律
 
 - 任何 runtime 改动必须过 workflow.md「Playwright 必测清单」才能发布
 - 破坏性 spec 格式变更：minor 版本 + CHANGELOG 迁移说明 + apply-feedback 兼容旧格式一版
-- 每轮用户可见交付：git tag（`vX.Y`）+ CHANGELOG 条目
+- 用户明确授权时才做 git 提交/tag；每轮交付默认只生成产物和 CHANGELOG 条目，不自动推送
 - 依赖原则：零运行时依赖（单文件 HTML 原生实现）；构建脚本仅 Node 标准库；Archify 为可选外部 skill，缺失时 sysflow 回落泳道

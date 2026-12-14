@@ -1,0 +1,4 @@
+interface:
+  display_name: "改动边界"
+  short_description: "在动手改动前自动查现状、识别隐含保留项、评估影响面并明确取舍边界"
+  default_prompt: "用 $change-boundary 梳理这次改动的现状、隐含保留项、影响面和取舍。"
